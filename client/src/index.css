@@ -1,0 +1,449 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    font-family: 'Public Sans', 'Noto Sans Devanagari', 'Noto Sans Gurmukhi', sans-serif;
+    font-feature-settings: "tnum" on, "lnum" on;
+    background-color: #F6EEDC;
+    color: #2A1F16;
+    overflow-x: hidden;
+    width: 100%;
+  }
+
+  body {
+    background-color: #F6EEDC;
+    color: #2A1F16;
+    min-height: 100vh;
+    position: relative;
+    font-size: 16px;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+    width: 100%;
+  }
+
+  ::selection {
+    background-color: #E9A319;
+    color: #2A1F16;
+  }
+
+  /* Paper grain SVG noise overlay (3% opacity) */
+  body::before {
+    content: "";
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 0;
+    opacity: 0.03;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E");
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    font-family: 'Fraunces', Georgia, serif;
+    color: #2A1F16;
+    font-weight: 700;
+    line-height: 1.15;
+    letter-spacing: -0.015em;
+  }
+
+  /* Standard focus-visible ring across all interactive elements */
+  a:focus-visible,
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  [tabindex]:focus-visible {
+    outline: 2px solid #E9A319 !important;
+    outline-offset: 2px !important;
+  }
+}
+
+/* Explicit font utilities */
+.font-display,
+.font-serif {
+  font-family: 'Fraunces', Georgia, serif !important;
+}
+
+.font-body,
+.font-sans {
+  font-family: 'Public Sans', 'Noto Sans Devanagari', 'Noto Sans Gurmukhi', sans-serif !important;
+}
+
+.tabular-nums {
+  font-feature-settings: "tnum" on, "lnum" on;
+}
+
+/* Explicit color utilities */
+.bg-soil {
+  background-color: #2A1F16 !important;
+}
+
+.text-soil {
+  color: #2A1F16 !important;
+}
+
+.border-soil {
+  border-color: #2A1F16 !important;
+}
+
+.bg-paper {
+  background-color: #F6EEDC !important;
+}
+
+.text-paper {
+  color: #F6EEDC !important;
+}
+
+.bg-chalk {
+  background-color: #FDFBF7 !important;
+}
+
+.text-chalk {
+  color: #FDFBF7 !important;
+}
+
+.bg-kraft {
+  background-color: #D9B98A !important;
+}
+
+.text-kraft {
+  color: #D9B98A !important;
+}
+
+.bg-turmeric {
+  background-color: #E9A319 !important;
+}
+
+.text-turmeric {
+  color: #E9A319 !important;
+}
+
+.bg-chilli {
+  background-color: #C23B22 !important;
+}
+
+.text-chilli {
+  color: #C23B22 !important;
+}
+
+.bg-paddy {
+  background-color: #3E6B2E !important;
+}
+
+.text-paddy {
+  color: #3E6B2E !important;
+}
+
+/* Digital Mandi Primary Buttons */
+.btn-mandi-primary,
+.btn-primary {
+  min-height: 48px;
+  padding: 0.75rem 1.5rem;
+  background-color: #E9A319;
+  color: #2A1F16;
+  font-weight: 700;
+  font-size: 1rem;
+  border-radius: 0.375rem;
+  border: 2px solid #2A1F16;
+  box-shadow: 4px 4px 0px #2A1F16;
+  transition: all 0.15s ease;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  cursor: pointer;
+  user-select: none;
+}
+
+.btn-mandi-primary:hover,
+.btn-primary:hover {
+  background-color: #D49110;
+  transform: translate(2px, 2px);
+  box-shadow: 2px 2px 0px #2A1F16;
+}
+
+.btn-mandi-primary:active,
+.btn-primary:active {
+  transform: translate(4px, 4px);
+  box-shadow: none;
+}
+
+/* Digital Mandi Secondary Buttons */
+.btn-mandi-secondary,
+.btn-secondary {
+  min-height: 48px;
+  padding: 0.75rem 1.5rem;
+  background-color: #D9B98A;
+  color: #2A1F16;
+  font-weight: 700;
+  font-size: 1rem;
+  border-radius: 0.375rem;
+  border: 2px solid #2A1F16;
+  box-shadow: 4px 4px 0px #2A1F16;
+  transition: all 0.15s ease;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  cursor: pointer;
+  user-select: none;
+}
+
+.btn-mandi-secondary:hover,
+.btn-secondary:hover {
+  background-color: #BA9863;
+  transform: translate(2px, 2px);
+  box-shadow: 2px 2px 0px #2A1F16;
+}
+
+.btn-mandi-secondary:active,
+.btn-secondary:active {
+  transform: translate(4px, 4px);
+  box-shadow: none;
+}
+
+/* Digital Mandi Outline Buttons */
+.btn-mandi-outline {
+  min-height: 48px;
+  padding: 0.625rem 1.25rem;
+  background-color: #F6EEDC;
+  color: #2A1F16;
+  font-weight: 700;
+  font-size: 1rem;
+  border-radius: 0.375rem;
+  border: 2px solid #2A1F16;
+  box-shadow: 4px 4px 0px #2A1F16;
+  transition: all 0.15s ease;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  cursor: pointer;
+  user-select: none;
+}
+
+.btn-mandi-outline:hover {
+  background-color: #EFE2CC;
+  transform: translate(2px, 2px);
+  box-shadow: 2px 2px 0px #2A1F16;
+}
+
+.btn-mandi-outline:active {
+  transform: translate(4px, 4px);
+  box-shadow: none;
+}
+
+/* Digital Mandi Soil Buttons */
+.btn-mandi-soil {
+  min-height: 48px;
+  padding: 0.75rem 1.5rem;
+  background-color: #2A1F16;
+  color: #FDFBF7;
+  font-weight: 700;
+  font-size: 1rem;
+  border-radius: 0.375rem;
+  border: 2px solid #D9B98A;
+  box-shadow: 4px 4px 0px #2A1F16;
+  transition: all 0.15s ease;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  cursor: pointer;
+  user-select: none;
+}
+
+.btn-mandi-soil:hover {
+  background-color: #4E3C2D;
+  transform: translate(2px, 2px);
+  box-shadow: 2px 2px 0px #2A1F16;
+}
+
+.btn-mandi-soil:active {
+  transform: translate(4px, 4px);
+  box-shadow: none;
+}
+
+.btn-mandi-sm {
+  min-height: 40px !important;
+  padding: 0.5rem 1rem !important;
+  font-size: 0.875rem !important;
+}
+
+/* Mandi Cards & Panels */
+.glass-card,
+.panel-paper {
+  background-color: #FDFBF7;
+  border: 2px solid #2A1F16;
+  border-radius: 0.375rem;
+  box-shadow: 4px 4px 0px #2A1F16;
+  color: #2A1F16;
+  transition: all 0.2s ease;
+}
+
+.glass-card-glow {
+  background-color: #FDFBF7;
+  border: 3px solid #2A1F16;
+  border-radius: 0.375rem;
+  box-shadow: 6px 6px 0px #2A1F16;
+  color: #2A1F16;
+  transition: all 0.2s ease;
+}
+
+.panel-kraft {
+  background-color: #D9B98A;
+  border: 2px solid #2A1F16;
+  border-radius: 0.375rem;
+  box-shadow: 4px 4px 0px #2A1F16;
+  color: #2A1F16;
+}
+
+.panel-soil {
+  background-color: #2A1F16;
+  border: 2px solid #D9B98A;
+  border-radius: 0.375rem;
+  box-shadow: 4px 4px 0px #2A1F16;
+  color: #FDFBF7;
+}
+
+/* Inputs */
+.glass-input,
+.input-mandi {
+  min-height: 48px;
+  background-color: #FDFBF7;
+  border: 2px solid #2A1F16;
+  border-radius: 0.375rem;
+  padding-top: 0.625rem;
+  padding-bottom: 0.625rem;
+  padding-left: 1rem;
+  padding-right: 1rem;
+  color: #2A1F16;
+  font-size: 1rem;
+  box-shadow: 2px 2px 0px #2A1F16;
+  transition: all 0.15s ease;
+}
+
+.glass-input:focus,
+.input-mandi:focus {
+  outline: none;
+  box-shadow: 0 0 0 3px #E9A319, 2px 2px 0px #2A1F16;
+  border-color: #2A1F16;
+}
+
+/* Input with Icon Left Padding (Guaranteed No Overlap Across Entire App) */
+.input-with-icon,
+input.input-with-icon,
+.pl-icon {
+  padding-left: 3rem !important;
+  /* 48px gives clean clearance for 20px icons */
+}
+
+.input-with-icon-lg,
+input.input-with-icon-lg,
+.pl-icon-lg {
+  padding-left: 3.5rem !important;
+  /* 56px gives clean clearance for 24px icons */
+}
+
+/* Rubber Stamp Badges */
+.stamp-paddy,
+.badge-verified {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.25rem 0.75rem;
+  font-weight: 700;
+  font-size: 0.875rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #3E6B2E;
+  border: 2px dashed #3E6B2E;
+  background-color: #E9F2E4;
+  border-radius: 0.25rem;
+  transform: rotate(-1.5deg);
+}
+
+.stamp-chilli,
+.badge-flagged {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.25rem 0.75rem;
+  font-weight: 700;
+  font-size: 0.875rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #C23B22;
+  border: 2px dashed #C23B22;
+  background-color: #F9E7E4;
+  border-radius: 0.25rem;
+  transform: rotate(1.5deg);
+}
+
+.stamp-soil,
+.badge-category {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.25rem 0.75rem;
+  font-weight: 700;
+  font-size: 0.875rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #2A1F16;
+  border: 2px dashed #2A1F16;
+  background-color: #EFE2CC;
+  border-radius: 0.25rem;
+}
+
+/* Custom Scrollbar - Warm Mandi Theme */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #F6EEDC;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #D9B98A;
+  border: 2px solid #2A1F16;
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #E9A319;
+}
+
+/* Leaflet Map Warm Customization */
+.leaflet-container {
+  width: 100%;
+  height: 100%;
+  border-radius: 0.375rem;
+  border: 2px solid #2A1F16;
+  box-shadow: 4px 4px 0px #2A1F16;
+  background: #F6EEDC !important;
+}
+
+.leaflet-popup-content-wrapper {
+  background: #FDFBF7 !important;
+  color: #2A1F16 !important;
+  border: 2px solid #2A1F16;
+  border-radius: 4px !important;
+  box-shadow: 4px 4px 0px #2A1F16 !important;
+}
+
+.leaflet-popup-tip {
+  background: #FDFBF7 !important;
+  border: 2px solid #2A1F16;
+}

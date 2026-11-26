@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <!-- Turmeric Background Box with Hard Soil Border -->
+  <rect x="4" y="4" width="56" height="56" rx="12" ry="12" fill="#E9A319" stroke="#2A1F16" stroke-width="4.5"/>
+  
+  <!-- Sprout Emblem -->
+  <g fill="none" stroke="#2A1F16" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Ground Base -->
+    <path d="M20 50h24" stroke-width="4" />
+    
+    <!-- Central Stem -->
+    <path d="M32 50V26" stroke-width="4.5" />
+    
+    <!-- Right Upper Leaf -->
+    <path d="M32 26c11-1 18-9 18-14-11 0-16 6-18 14z" fill="#3E6B2E" stroke-width="4" />
+    
+    <!-- Left Leaf -->
+    <path d="M32 35c-9 0-15-4-15-11 9 0 13 5 15 11z" fill="#2A1F16" stroke-width="3.5" />
+  </g>
+</svg>

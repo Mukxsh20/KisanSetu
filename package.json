@@ -1,0 +1,27 @@
+{
+  "name": "farmer-to-consumer-marketplace",
+  "version": "1.0.0",
+  "description": "Smart India Hackathon SIH26033: Direct Farmer-to-Consumer Marketplace eliminating middlemen",
+  "main": "server/src/index.js",
+  "scripts": {
+    "dev": "concurrently -n \"SERVER,CLIENT\" -c \"blue,green\" \"npm run dev --prefix server\" \"npm run dev --prefix client\"",
+    "dev:server": "npm run dev --prefix server",
+    "dev:client": "npm run dev --prefix client",
+    "seed": "npm run seed --prefix server",
+    "test": "npm test --prefix server",
+    "install:all": "npm install && npm install --prefix server && npm install --prefix client",
+    "build": "npm run build --prefix client"
+  },
+  "devDependencies": {
+    "concurrently": "^8.2.2"
+  },
+  "keywords": [
+    "sih26033",
+    "agritech",
+    "farmers-marketplace",
+    "direct-to-consumer",
+    "fair-pricing"
+  ],
+  "author": "KisanSetu Team",
+  "license": "MIT"
+}
