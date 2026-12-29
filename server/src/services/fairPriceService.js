@@ -1,3 +1,4 @@
+const literalSearch = require('../utils/search');
 const PriceHistory = require('../models/PriceHistory');
 
 // Default fallback prices per kg for common Indian crops if history is sparse
@@ -25,12 +26,24 @@ const DEFAULT_CROP_BENCHMARKS = {
 /**
  * Get district benchmark price using moving average of recent PriceHistory entries
  */
-async function getDistrictCropBenchmark(crop, district) {
+async function getDistrictCropBenchmark(crop, district, state) {
   try {
-    // 1. Try finding district-specific historical data in the last 90 days
+    const official = await PriceHistory.findOne({
+      ...(state ? { marketKey: require('./marketPrices').key(state, district, crop) } : {}),
+      source: 'mandi_api',
+      ...(state ? { state: literalSearch(state, true) } : {}),
+      feedKey: { $exists: true },
+      crop: literalSearch(crop, true),
+      district: literalSearch(district, true),
+      date: { $gte: new Date(Date.now() - 7 * 86400000) },
+    })
+      .sort({ date: -1 })
+      .lean();
+    if (official) return official.avgPrice;
     const recentDistrictData = await PriceHistory.find({
-      crop: { $regex: new RegExp(`^${crop}$`, 'i') },
-      district: { $regex: new RegExp(`^${district}$`, 'i') },
+      source: { $ne: 'mandi_api' },
+      crop: { $regex: literalSearch(crop, true) },
+      district: { $regex: literalSearch(district, true) },
     })
       .sort({ date: -1 })
       .limit(30);
@@ -42,7 +55,8 @@ async function getDistrictCropBenchmark(crop, district) {
 
     // 2. If no district data, try statewide/nationwide average for this crop
     const recentCropData = await PriceHistory.find({
-      crop: { $regex: new RegExp(`^${crop}$`, 'i') },
+      source: { $ne: 'mandi_api' },
+      crop: { $regex: literalSearch(crop, true) },
     })
       .sort({ date: -1 })
       .limit(30);
@@ -53,10 +67,14 @@ async function getDistrictCropBenchmark(crop, district) {
     }
 
     // 3. Fallback to hardcoded agricultural baseline
-    return DEFAULT_CROP_BENCHMARKS[crop] || DEFAULT_CROP_BENCHMARKS.default;
+    return Object.hasOwn(DEFAULT_CROP_BENCHMARKS, crop)
+      ? DEFAULT_CROP_BENCHMARKS[crop]
+      : DEFAULT_CROP_BENCHMARKS.default;
   } catch (err) {
-    console.error('Error computing district benchmark:', err);
-    return DEFAULT_CROP_BENCHMARKS[crop] || DEFAULT_CROP_BENCHMARKS.default;
+    console.error('Error computing district benchmark:', err.name, err.code);
+    return Object.hasOwn(DEFAULT_CROP_BENCHMARKS, crop)
+      ? DEFAULT_CROP_BENCHMARKS[crop]
+      : DEFAULT_CROP_BENCHMARKS.default;
   }
 }
 
@@ -64,8 +82,8 @@ async function getDistrictCropBenchmark(crop, district) {
  * Evaluates whether a listing's price is a statistical outlier / distress sale
  * Flags if price is > 30% below district benchmark
  */
-async function evaluateListingPrice(crop, district, pricePerKg) {
-  const benchmarkPrice = await getDistrictCropBenchmark(crop, district);
+async function evaluateListingPrice(crop, district, pricePerKg, state) {
+  const benchmarkPrice = await getDistrictCropBenchmark(crop, district, state);
   const price = Number(pricePerKg);
 
   // Calculate percentage divergence
@@ -77,7 +95,7 @@ async function evaluateListingPrice(crop, district, pricePerKg) {
     return {
       flagged: true,
       flagReason: `Potential distress sale / price exploitation: Listed at ₹${price}/kg which is ${discountPct.toFixed(
-        1
+        1,
       )}% below the ${district} district benchmark of ₹${benchmarkPrice}/kg.`,
       benchmarkPrice,
       discountPct: Math.round(discountPct * 10) / 10,

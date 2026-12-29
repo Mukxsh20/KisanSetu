@@ -20,6 +20,7 @@ const GeoSchema = new mongoose.Schema(
 
 const ConsumerSchema = new mongoose.Schema(
   {
+    suspended: { type: Boolean, default: false, index: true },
     username: {
       type: String,
       required: [true, 'Username is required'],

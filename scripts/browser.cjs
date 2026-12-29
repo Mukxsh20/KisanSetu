@@ -1,0 +1,136 @@
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const express = require('express');
+const { once } = require('node:events');
+const { chromium } = require('playwright-core');
+const mongoose = require(require.resolve('mongoose', { paths: [path.resolve('server')] }));
+async function check() {
+  const app = express();
+  const server = app.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const base = (process.env.CLIENT_URL = 'http://127.0.0.1:' + server.address().port);
+  let browser;
+  try {
+    await require('../server/src/config/db').connectDB(process.env.MONGO_URI);
+    const dest = process.argv[2];
+    app.use(express.static(dest));
+    const api = require('../server/src/index').app;
+    app.use((req, res, next) => (/^\/(api|uploads)\//.test(req.path) ? api(req, res) : next()));
+    app.get('*', (_, res) => res.sendFile(path.resolve(dest, 'index.html')));
+    browser = await chromium.launch({ channel: 'chrome', headless: true });
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    page.setDefaultTimeout(8000);
+    await page.route('**/*', (r) =>
+      r
+        .request()
+        .url()
+        .startsWith(base + '/')
+        ? r.continue()
+        : r.abort(),
+    );
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    const click = (name) =>
+      page.getByText(name, { exact: true }).filter({ visible: true }).first().click();
+    async function audit(name) {
+      await page.addScriptTag({ path: require.resolve('axe-core/axe.min.js') });
+      const results = await page.evaluate(async () => {
+        const { violations } = await window.axe.run(document, {
+          runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] },
+        });
+        return violations.map((v) => [
+          v.id,
+          v.impact,
+          v.nodes.slice(0, 3).map((n) => n.target.join(' ')),
+        ]);
+      });
+      console.log('Accessibility', name, JSON.stringify(results));
+      errors.push(...results.filter((v) => ['critical', 'serious'].includes(v[1])));
+      assert.ok(
+        await page.evaluate(() => document.body.scrollWidth <= innerWidth),
+        name + ' overflow',
+      );
+    }
+    await page.goto(base + '/');
+    await page.locator('#rates tbody tr').first().waitFor();
+    await audit('home');
+    await page.goto(base + '/register');
+    await click('Buy produce');
+    for (const [field, value] of Object.entries({
+      username: 'test_buyer_ui',
+      name: 'Review Buyer',
+      phone: '9111234567',
+      password: 'ReviewPass123',
+      village: 'Pune',
+    }))
+      await page.fill('#' + field, value);
+    await audit('registration');
+    await page.click('form button[type=submit]');
+    await page.waitForURL('**/buyer/dashboard');
+    await page.goto(base + '/listings?search=Apple');
+    await page.locator('.product').first().waitFor();
+    await audit('marketplace');
+    await page.locator('.product').first().click();
+    await page.locator('.recharts-area').first().waitFor();
+    await audit('product detail');
+    await click('Add to basket');
+    await click('Review basket');
+    await page.waitForSelector('.shopItem');
+    await audit('basket');
+    await click('Checkout');
+    await click('Add address');
+    await audit('address dialog');
+    await page.keyboard.press('Escape');
+    await page.locator('dialog').waitFor({ state: 'hidden' });
+    await click('Add address');
+    await page.fill('input[name=street]', 'Market Road');
+    await page.fill('input[name=pincode]', '411001');
+    await page.locator('dialog button[type=submit]').press('Enter');
+    await click('Continue to payment');
+    await click('Review order');
+    if (await page.getByRole('checkbox').count()) await page.getByRole('checkbox').check();
+    await audit('checkout');
+    await click('Place order');
+    await audit('order confirmation');
+    await click('Track orders');
+    await page.getByText('Download record', { exact: true }).first().waitFor();
+    await page.setViewportSize({ width: 1440, height: 920 });
+    await audit('orders');
+    const download = page.waitForEvent('download');
+    await click('Download record');
+    assert.match((await download).suggestedFilename(), /^KisanSetu-[a-f0-9]+\.html$/);
+    await click('Cancel order');
+    await click('Yes, cancel order');
+    await page.getByText('Cancelled', { exact: true }).last().waitFor();
+    for (const [role, phone, password] of [
+      ['farmer', '9876543210', 'password123'],
+      ['admin', '9999999999', 'admin123'],
+    ]) {
+      await page.context().clearCookies();
+      await page.goto(base + '/login');
+      await page.fill('#username', phone);
+      await page.fill('#password', password);
+      await page.click('form button[type=submit]');
+      await page.waitForURL('**/' + role + '/dashboard');
+      await page.locator('.deskMetrics').first().waitFor();
+      await audit(role);
+    }
+    const times = [];
+    for (let i = 0; i < 12; i++) {
+      const start = performance.now();
+      const res = await fetch(base + '/api/listings?limit=12');
+      assert.ok((await res.json()).listings.length);
+      times.push(performance.now() - start);
+    }
+    console.log('Local listing API median ms:', times.sort((a, b) => a - b)[6].toFixed(1));
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser?.close();
+    server.close();
+    await mongoose.disconnect();
+  }
+}
+check().catch((err) => {
+  console.error(err);
+  process.exitCode = 1;
+});

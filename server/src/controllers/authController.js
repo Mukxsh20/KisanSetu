@@ -1,15 +1,13 @@
+const { saveAccount } = require('../models/Identity');
 const bcrypt = require('bcryptjs');
-const jwt = require('jsonwebtoken');
+const { startSession, allowed, production } = require('../middleware/auth');
 const {
   Farmer,
   Consumer,
-  Admin,
-  getModelByRole,
   isUsernameTaken,
   isPhoneTaken,
   findUserByIdentifier,
 } = require('../utils/userHelper');
-const { env } = require('../config/env');
 
 // District coordinates helper
 const DISTRICT_COORDS = {
@@ -26,25 +24,15 @@ const DISTRICT_COORDS = {
   default: [73.8567, 18.5204],
 };
 
-function generateToken(user) {
-  return jwt.sign(
-    {
-      id: user._id,
-      username: user.username,
-      role: user.role,
-      phone: user.phone,
-    },
-    env.JWT_SECRET,
-    { expiresIn: env.JWT_EXPIRES_IN }
-  );
-}
-
 // POST /api/auth/register
 const register = async (req, res) => {
   try {
     const { username, name, phone, password, role = 'buyer', location, farmerDetails } = req.body;
 
     const normalizedUsername = (username || '').toLowerCase().trim();
+    if (!['buyer', 'consumer', 'farmer'].includes(role)) {
+      return res.status(403).json({ success: false, message: 'Invalid account type.' });
+    }
     const normalizedPhone = (phone || '').trim();
 
     if (!normalizedUsername) {
@@ -98,7 +86,7 @@ const register = async (req, res) => {
     const normalizedRole = role.toLowerCase().trim();
 
     if (normalizedRole === 'farmer') {
-      user = await Farmer.create({
+      user = new Farmer({
         username: normalizedUsername,
         name,
         phone: normalizedPhone,
@@ -108,19 +96,9 @@ const register = async (req, res) => {
         verified: false,
         farmerDetails: farmerDetails || {},
       });
-    } else if (normalizedRole === 'admin') {
-      user = await Admin.create({
-        username: normalizedUsername,
-        name,
-        phone: normalizedPhone,
-        passwordHash,
-        role: 'admin',
-        location: locationData,
-        verified: true,
-      });
     } else {
       // Default: Consumer / Buyer
-      user = await Consumer.create({
+      user = new Consumer({
         username: normalizedUsername,
         name,
         phone: normalizedPhone,
@@ -131,20 +109,21 @@ const register = async (req, res) => {
       });
     }
 
-    const token = generateToken(user);
+    await saveAccount(user);
+    await startSession(req, res, user);
 
     return res.status(201).json({
       success: true,
       message: 'Registration successful!',
-      token,
       user: user.toSafeObject(),
     });
   } catch (error) {
-    console.error('Registration error:', error);
+    if (error.code === 11000)
+      return res.status(409).json({ message: 'Username or phone already registered.' });
+    console.error('Registration error:', error.name);
     return res.status(500).json({
       success: false,
       message: 'Server error during registration',
-      error: error.message,
     });
   }
 };
@@ -167,32 +146,34 @@ const login = async (req, res) => {
     if (!user) {
       return res.status(401).json({
         success: false,
-        message: 'Invalid credentials. User not found.',
+        message: 'Invalid credentials.',
       });
     }
 
     const isMatch = await user.comparePassword(password);
-    if (!isMatch) {
+    if (
+      !isMatch ||
+      !allowed(user) ||
+      (production && ['password123', 'admin123'].includes(password))
+    ) {
       return res.status(401).json({
         success: false,
-        message: 'Invalid credentials. Incorrect password.',
+        message: 'Invalid credentials.',
       });
     }
 
-    const token = generateToken(user);
+    await startSession(req, res, user);
 
     return res.status(200).json({
       success: true,
       message: `Welcome back, ${user.name}!`,
-      token,
       user: user.toSafeObject(),
     });
   } catch (error) {
-    console.error('Login error:', error);
+    console.error('Login error:', error.name, error.code);
     return res.status(500).json({
       success: false,
       message: 'Server error during login',
-      error: error.message,
     });
   }
 };
@@ -252,7 +233,8 @@ const updateProfile = async (req, res) => {
       user.farmerDetails = { ...user.farmerDetails, ...farmerDetails };
     }
 
-    await user.save();
+    if (user.isModified('username')) await saveAccount(user);
+    else await user.save();
 
     return res.status(200).json({
       success: true,
@@ -260,10 +242,11 @@ const updateProfile = async (req, res) => {
       user: user.toSafeObject(),
     });
   } catch (error) {
+    if (error.code === 11000)
+      return res.status(409).json({ message: 'Username or phone already registered.' });
     return res.status(500).json({
       success: false,
       message: 'Error updating profile',
-      error: error.message,
     });
   }
 };

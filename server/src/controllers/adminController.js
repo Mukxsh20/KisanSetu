@@ -19,53 +19,27 @@ const getPendingFarmers = async (req, res) => {
     return res.status(500).json({
       success: false,
       message: 'Failed to retrieve pending farmers',
-      error: error.message,
     });
   }
 };
 
 // PATCH /api/admin/farmers/:id/verify
-const verifyFarmer = async (req, res) => {
-  try {
-    const { id } = req.params;
-    const { verified = true, note } = req.body;
-
-    const farmer = await Farmer.findById(id);
-    if (!farmer) {
-      return res.status(404).json({ success: false, message: 'Farmer account not found' });
-    }
-
-    farmer.verified = Boolean(verified);
-    if (farmer.farmerDetails) {
-      farmer.farmerDetails.verifiedAt = verified ? new Date() : null;
-      if (note) farmer.farmerDetails.kycDocumentNote = note;
-    } else {
-      farmer.farmerDetails = {
-        verifiedAt: verified ? new Date() : null,
-        kycDocumentNote: note || '',
-      };
-    }
-
-    await farmer.save();
-
-    return res.status(200).json({
-      success: true,
-      message: verified ? `Farmer '${farmer.name}' verified successfully!` : `Farmer verification revoked.`,
-      farmer: farmer.toSafeObject(),
-    });
-  } catch (error) {
-    return res.status(500).json({
-      success: false,
-      message: 'Error updating farmer verification status',
-      error: error.message,
-    });
-  }
+const verifyFarmer = (req, res, next) => {
+  const { verified, note } = req.body || {};
+  if (typeof verified !== 'boolean' || (note !== undefined && typeof note !== 'string'))
+    return res.status(400).json({ message: 'Invalid verification data.' });
+  req.params.kind = 'farmers';
+  req.body = {
+    action: verified ? 'verify' : 'revoke',
+    reason: note?.trim().slice(0, 500) || 'Farmer verification reviewed',
+  };
+  return require('../routes/desk').decide(req, res, next);
 };
 
 // GET /api/admin/flagged-listings
 const getFlaggedListings = async (req, res) => {
   try {
-    const flaggedListings = await Listing.find({ flagged: true })
+    const flaggedListings = await Listing.find({ flagged: true, archived: { $ne: true } })
       .populate('farmerId', 'username name phone location verified')
       .sort({ createdAt: -1 });
 
@@ -78,36 +52,15 @@ const getFlaggedListings = async (req, res) => {
     return res.status(500).json({
       success: false,
       message: 'Error fetching flagged listings',
-      error: error.message,
     });
   }
 };
 
 // PATCH /api/admin/listings/:id/unflag
-const unflagListing = async (req, res) => {
-  try {
-    const listing = await Listing.findByIdAndUpdate(
-      req.params.id,
-      { flagged: false, flagReason: 'Reviewed and approved by Admin' },
-      { new: true }
-    ).populate('farmerId', 'username name phone location verified');
-
-    if (!listing) {
-      return res.status(404).json({ success: false, message: 'Listing not found' });
-    }
-
-    return res.status(200).json({
-      success: true,
-      message: 'Listing flag cleared by admin',
-      listing,
-    });
-  } catch (error) {
-    return res.status(500).json({
-      success: false,
-      message: 'Error clearing listing flag',
-      error: error.message,
-    });
-  }
+const unflagListing = (req, res, next) => {
+  req.params.kind = 'listings';
+  req.body = { action: 'clear', reason: 'Reviewed by administrator' };
+  return require('../routes/desk').decide(req, res, next);
 };
 
 // GET /api/admin/stats
@@ -124,11 +77,15 @@ const getPlatformStats = async (req, res) => {
       totalConsumers,
       topCrops,
     ] = await Promise.all([
-      Listing.countDocuments(),
-      Listing.countDocuments({ status: 'available' }),
-      Listing.countDocuments({ flagged: true }),
+      Listing.countDocuments({ archived: { $ne: true } }),
+      Listing.countDocuments({
+        ...(await require('../services/availability')()),
+        status: 'available',
+      }),
+      Listing.countDocuments({ archived: { $ne: true }, flagged: true }),
       Order.countDocuments(),
       Order.aggregate([
+        { $match: { status: { $ne: 'cancelled' }, 'refund.status': { $ne: 'received' } } },
         {
           $group: {
             _id: null,
@@ -144,6 +101,7 @@ const getPlatformStats = async (req, res) => {
       Farmer.countDocuments({ verified: true }),
       Consumer.countDocuments(),
       Listing.aggregate([
+        { $match: { archived: { $ne: true } } },
         { $group: { _id: '$crop', count: { $sum: 1 }, totalQty: { $sum: '$quantityKg' } } },
         { $sort: { count: -1 } },
         { $limit: 6 },
@@ -177,11 +135,10 @@ const getPlatformStats = async (req, res) => {
       },
     });
   } catch (error) {
-    console.error('Error fetching admin platform stats:', error);
+    console.error('Error fetching admin platform stats:', error.name, error.code);
     return res.status(500).json({
       success: false,
       message: 'Failed to compute platform statistics',
-      error: error.message,
     });
   }
 };

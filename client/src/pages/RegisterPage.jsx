@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import {
@@ -33,7 +33,8 @@ export default function RegisterPage() {
   const { t } = useLanguage();
   const navigate = useNavigate();
 
-  const [role, setRole] = useState('farmer');
+  const from = useLocation().state?.from?.pathname;
+  const [role, setRole] = useState(from ? 'buyer' : 'farmer');
   const [formData, setFormData] = useState({
     username: '',
     name: '',
@@ -68,12 +69,12 @@ export default function RegisterPage() {
         (pos) => {
           setCoords([pos.coords.longitude, pos.coords.latitude]);
           setGeoStatus(
-            `GPS Locked: [${pos.coords.latitude.toFixed(4)}, ${pos.coords.longitude.toFixed(4)}]`
+            `GPS Locked: [${pos.coords.latitude.toFixed(4)}, ${pos.coords.longitude.toFixed(4)}]`,
           );
         },
         (err) => {
           setGeoStatus('GPS access denied. Using district center.');
-        }
+        },
       );
     } else {
       setGeoStatus('Geolocation not supported in browser.');
@@ -112,7 +113,7 @@ export default function RegisterPage() {
       const res = await register(payload);
       if (res.success) {
         if (role === 'farmer') navigate('/farmer/dashboard');
-        else navigate('/buyer/dashboard');
+        else navigate(from || '/buyer/dashboard');
       }
     } catch (err) {
       setError(err.response?.data?.message || 'Registration failed. Please try again.');
@@ -124,17 +125,16 @@ export default function RegisterPage() {
   return (
     <div className="min-h-[85vh] flex items-center justify-center px-4 py-12">
       <div className="w-full max-w-lg space-y-6">
-        
         {/* Header */}
         <div className="text-center space-y-2">
           <div className="w-12 h-12 rounded-md bg-turmeric border-2 border-soil flex items-center justify-center mx-auto shadow-hard-sm">
             <Sprout className="w-7 h-7 text-soil" strokeWidth={2.5} />
           </div>
           <h2 className="font-display text-3xl sm:text-4xl font-black text-soil">
-            Join the Digital Mandi
+            Create an account
           </h2>
           <p className="text-xs text-soil-muted font-medium">
-            Direct farmer autonomy or farm-fresh consumer sourcing with zero middlemen
+            Choose how you want to use KisanSetu.
           </p>
         </div>
 
@@ -142,34 +142,37 @@ export default function RegisterPage() {
         <div className="grid grid-cols-2 gap-3 p-1.5 bg-kraft border-2 border-soil rounded-md shadow-hard-sm">
           <button
             type="button"
+            aria-pressed={role === 'farmer'}
             onClick={() => setRole('farmer')}
-            className={`flex items-center justify-center gap-2 py-3 rounded text-xs font-bold transition-all ${
+            className={`flex items-center justify-center gap-2 py-3 rounded text-xs font-bold ${
               role === 'farmer'
                 ? 'bg-soil text-chalk shadow-sm'
                 : 'text-soil hover:bg-kraft-dark/40'
             }`}
           >
             <Sprout className="w-4 h-4" />
-            <span>I am a Farmer / Producer</span>
+            <span>Sell produce</span>
           </button>
           <button
             type="button"
+            aria-pressed={role === 'buyer'}
             onClick={() => setRole('buyer')}
-            className={`flex items-center justify-center gap-2 py-3 rounded text-xs font-bold transition-all ${
-              role === 'buyer'
-                ? 'bg-soil text-chalk shadow-sm'
-                : 'text-soil hover:bg-kraft-dark/40'
+            className={`flex items-center justify-center gap-2 py-3 rounded text-xs font-bold ${
+              role === 'buyer' ? 'bg-soil text-chalk shadow-sm' : 'text-soil hover:bg-kraft-dark/40'
             }`}
           >
             <ShoppingBag className="w-4 h-4" />
-            <span>I am a Consumer / Buyer</span>
+            <span>Buy produce</span>
           </button>
         </div>
 
         {/* Form Container */}
         <div className="bg-chalk border-3 border-soil rounded-md p-6 sm:p-8 space-y-6 shadow-hard-lg">
           {error && (
-            <div className="p-3 rounded bg-chilli-light border-2 border-chilli text-chilli text-xs flex items-center gap-2 font-bold">
+            <div
+              role="alert"
+              className="p-3 rounded bg-chilli-light border-2 border-chilli text-chilli text-xs flex items-center gap-2 font-bold"
+            >
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{error}</span>
             </div>
@@ -177,12 +180,17 @@ export default function RegisterPage() {
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-              <label className="block text-xs font-bold text-soil mb-1.5 font-mono">
+              <label
+                htmlFor="username"
+                className="block text-xs font-bold text-soil mb-1.5 font-mono"
+              >
                 Unique Username <span className="text-chilli">*</span>
               </label>
               <div className="relative">
                 <AtSign className="w-4 h-4 text-soil absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
+                  id="username"
+                  autoComplete="username"
                   type="text"
                   required
                   pattern="[a-zA-Z0-9_]{3,30}"
@@ -204,12 +212,16 @@ export default function RegisterPage() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-bold text-soil mb-1.5 font-mono">
+                <label
+                  htmlFor="name"
+                  className="block text-xs font-bold text-soil mb-1.5 font-mono"
+                >
                   Full Name / Entity
                 </label>
                 <div className="relative">
                   <User className="w-4 h-4 text-soil absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
+                    id="name"
                     type="text"
                     required
                     placeholder={role === 'farmer' ? 'e.g. Ramesh Patel' : 'e.g. Priya Sharma'}
@@ -221,12 +233,16 @@ export default function RegisterPage() {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-soil mb-1.5 font-mono">
+                <label
+                  htmlFor="phone"
+                  className="block text-xs font-bold text-soil mb-1.5 font-mono"
+                >
                   Phone Number
                 </label>
                 <div className="relative">
                   <Phone className="w-4 h-4 text-soil absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
+                    id="phone"
                     type="tel"
                     required
                     placeholder="10-digit phone"
@@ -239,15 +255,21 @@ export default function RegisterPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-soil mb-1.5 font-mono">
+              <label
+                htmlFor="password"
+                className="block text-xs font-bold text-soil mb-1.5 font-mono"
+              >
                 Password
               </label>
               <div className="relative">
                 <Lock className="w-4 h-4 text-soil absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
+                  id="password"
+                  autoComplete="new-password"
                   type="password"
                   required
-                  placeholder="At least 6 characters"
+                  minLength={12}
+                  placeholder="At least 12 characters"
                   value={formData.password}
                   onChange={(e) => setFormData({ ...formData, password: e.target.value })}
                   className="input-mandi input-with-icon w-full text-sm"
@@ -258,7 +280,10 @@ export default function RegisterPage() {
             {/* Location Section */}
             <div className="pt-3 border-t-2 border-soil/20">
               <div className="flex items-center justify-between mb-2">
-                <label className="text-xs font-bold text-soil flex items-center gap-1.5 font-mono">
+                <label
+                  htmlFor="district"
+                  className="text-xs font-bold text-soil flex items-center gap-1.5 font-mono"
+                >
                   <MapPin className="w-3.5 h-3.5 text-chilli" />
                   <span>Farm / Delivery District</span>
                 </label>
@@ -272,13 +297,12 @@ export default function RegisterPage() {
                 </button>
               </div>
 
-              {geoStatus && (
-                <p className="text-[11px] text-paddy font-mono mb-2">{geoStatus}</p>
-              )}
+              {geoStatus && <p className="text-[11px] text-paddy font-mono mb-2">{geoStatus}</p>}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <select
+                    id="district"
                     value={formData.district}
                     onChange={(e) => handleDistrictChange(e.target.value)}
                     className="input-mandi w-full text-xs font-bold"
@@ -293,6 +317,8 @@ export default function RegisterPage() {
 
                 <div>
                   <input
+                    id="village"
+                    aria-label="Village or town"
                     type="text"
                     placeholder="Village / Taluka (e.g. Junnar, Kapurthala)"
                     value={formData.village}
@@ -306,36 +332,32 @@ export default function RegisterPage() {
             {/* Extra Farmer Details */}
             {role === 'farmer' && (
               <div className="pt-3 border-t-2 border-soil/20 space-y-3">
-                <h4 className="text-xs font-bold uppercase text-soil font-mono">
-                  Farm Details
-                </h4>
+                <h4 className="text-xs font-bold uppercase text-soil font-mono">Farm Details</h4>
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-[11px] font-bold text-soil mb-1">
+                    <label htmlFor="acres" className="block text-[11px] font-bold text-soil mb-1">
                       Farm Land Holding (Acres)
                     </label>
                     <input
+                      id="acres"
                       type="number"
                       step="0.5"
                       min="0.5"
                       value={formData.farmSizeAcres}
-                      onChange={(e) =>
-                        setFormData({ ...formData, farmSizeAcres: e.target.value })
-                      }
+                      onChange={(e) => setFormData({ ...formData, farmSizeAcres: e.target.value })}
                       className="input-mandi w-full text-xs"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-[11px] font-bold text-soil mb-1">
+                    <label htmlFor="method" className="block text-[11px] font-bold text-soil mb-1">
                       Farming Method
                     </label>
                     <select
+                      id="method"
                       value={formData.farmingType}
-                      onChange={(e) =>
-                        setFormData({ ...formData, farmingType: e.target.value })
-                      }
+                      onChange={(e) => setFormData({ ...formData, farmingType: e.target.value })}
                       className="input-mandi w-full text-xs font-bold"
                     >
                       <option value="Organic">Organic Certified</option>
@@ -346,16 +368,15 @@ export default function RegisterPage() {
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-bold text-soil mb-1">
+                  <label htmlFor="crops" className="block text-[11px] font-bold text-soil mb-1">
                     Primary Crops Grown
                   </label>
                   <input
+                    id="crops"
                     type="text"
                     placeholder="e.g. Sharbati Wheat, Mustard, Tomato"
                     value={formData.primaryCrops}
-                    onChange={(e) =>
-                      setFormData({ ...formData, primaryCrops: e.target.value })
-                    }
+                    onChange={(e) => setFormData({ ...formData, primaryCrops: e.target.value })}
                     className="input-mandi w-full text-xs"
                   />
                 </div>

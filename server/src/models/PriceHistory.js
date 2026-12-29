@@ -34,6 +34,10 @@ const PriceHistorySchema = new mongoose.Schema(
     maxPrice: {
       type: Number,
     },
+    marketKey: String,
+    feedKey: { type: String, unique: true, sparse: true },
+    fetchedAt: Date,
+    observations: Number,
     source: {
       type: String,
       enum: ['manual', 'computed', 'mandi_api'],
@@ -42,9 +46,10 @@ const PriceHistorySchema = new mongoose.Schema(
   },
   {
     timestamps: true,
-  }
+  },
 );
 
+PriceHistorySchema.index({ marketKey: 1, date: -1 });
 PriceHistorySchema.index({ crop: 1, district: 1, date: -1 });
 
 module.exports = mongoose.model('PriceHistory', PriceHistorySchema);

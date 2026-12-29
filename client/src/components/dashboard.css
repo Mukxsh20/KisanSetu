@@ -1,0 +1,216 @@
+.desk,
+.deskStack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  overflow-wrap: anywhere;
+}
+.desk {
+  padding-block: 40px 70px;
+}
+.deskHead p,
+.desk small,
+.deskRow p {
+  color: var(--muted);
+}
+.deskTabs {
+  display: flex;
+  overflow: auto;
+  gap: 6px;
+  border-bottom: 1px solid var(--line);
+}
+.deskTabs button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+  padding: 13px 15px;
+  color: var(--muted);
+  border-bottom: 3px solid transparent;
+  font-weight: 600;
+}
+.deskTabs [aria-current],
+.deskTabs button:hover {
+  color: var(--green);
+  border-color: var(--green);
+  background: #eaf2e8;
+  border-radius: 10px 10px 0 0;
+}
+.deskTabs span,
+.desk .tag {
+  background: #e1ecdc;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  border-radius: 30px;
+  padding: 3px 9px;
+}
+.deskMetrics,
+.deskColumns,
+.editor {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.deskMetrics {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.deskMetrics > div {
+  background: white;
+  padding: 20px;
+  border-radius: 17px;
+  border: 1px solid var(--line);
+  display: grid;
+  align-content: start;
+  gap: 6px;
+}
+.deskMetrics strong {
+  font-size: clamp(21px, 2vw, 34px);
+  line-height: 1.25;
+  letter-spacing: -0.03em;
+}
+.deskMetrics > div:first-child {
+  background: var(--ink);
+  color: white;
+}
+.deskMetrics > div:first-child small {
+  color: #d7efda;
+}
+.deskFilters {
+  align-items: end;
+}
+.deskFilters .field {
+  width: auto;
+  max-width: 100%;
+}
+.deskFilters label,
+.editor label {
+  display: grid;
+  gap: 5px;
+  font-size: 14px;
+  font-weight: 600;
+  min-width: 0;
+}
+.editor .wide {
+  grid-column: 1/-1;
+}
+.deskRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+.desk .deskRow > * {
+  margin: 0;
+  min-width: 0;
+}
+.deskRow p {
+  margin-top: 4px;
+  font-size: 14px;
+}
+.desk .danger {
+  color: #933f19;
+  background: #fff0d8;
+}
+.stock .photo {
+  width: 82px;
+  height: 82px;
+  flex: none;
+  border-radius: 14px;
+  overflow: hidden;
+  background: #edf4e4;
+  display: grid;
+  place-items: center;
+}
+.stock .photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.meter {
+  height: 9px;
+  border-radius: 10px;
+  background: #eff3eb;
+  margin-top: 6px;
+}
+.meter i,
+.monthBars i {
+  background: var(--green);
+  display: block;
+  height: 100%;
+  border-radius: 8px;
+}
+.monthBars {
+  display: flex;
+  overflow: auto;
+  gap: 16px;
+  align-items: end;
+}
+.monthBars > div {
+  display: grid;
+  justify-items: center;
+  min-width: 86px;
+  gap: 6px;
+}
+.monthBars i {
+  width: 48px;
+  border-radius: 7px 7px 0 0;
+}
+.deskScroll {
+  max-height: 65vh;
+  overflow: auto;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: white;
+}
+.deskScroll table {
+  width: 100%;
+  white-space: nowrap;
+  text-align: left;
+  font-size: 14px;
+}
+.deskScroll th,
+.deskScroll td {
+  padding: 13px;
+  border-bottom: 1px solid var(--line);
+}
+.deskScroll th {
+  position: sticky;
+  top: 0;
+  background: #eaf2e8;
+}
+.deskScroll small {
+  display: block;
+}
+.desk .line {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+@media (max-width: 800px) {
+  .desk {
+    padding-block: 22px 50px;
+    gap: 14px;
+  }
+  .deskMetrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 9px;
+  }
+  .deskMetrics > div {
+    padding: 14px;
+  }
+  .deskColumns,
+  .editor {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .deskFilters label {
+    flex: auto;
+  }
+  .deskTabs button {
+    padding: 11px 9px;
+  }
+  .stock .photo {
+    width: 58px;
+    height: 58px;
+  }
+}

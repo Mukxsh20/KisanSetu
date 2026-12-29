@@ -1,17 +1,16 @@
-const { app } = require('../server/src/index');
-const { connectDB } = require('../server/src/config/db');
-const { env } = require('../server/src/config/env');
-
 module.exports = async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  if (!process.env.MONGO_URI || !process.env.CLIENT_URL) {
+    return res.status(503).json({ success: false, message: 'Service configuration pending.' });
+  }
   try {
+    const { app } = require('../server/src/index');
+    const { connectDB } = require('../server/src/config/db');
+    const { env } = require('../server/src/config/env');
     await connectDB(env.MONGO_URI);
     return app(req, res);
   } catch (error) {
-    console.error('Serverless DB Connection Error:', error);
-    return res.status(500).json({
-      success: false,
-      message: 'Database connection failed',
-      error: error.message,
-    });
+    console.error('API initialization failed', error.name, error.code);
+    return res.status(503).json({ success: false, message: 'Service unavailable' });
   }
 };

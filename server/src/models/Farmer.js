@@ -15,11 +15,12 @@ const GeoSchema = new mongoose.Schema(
       default: [73.8567, 18.5204], // Default Pune [lng, lat]
     },
   },
-  { _id: false }
+  { _id: false },
 );
 
 const FarmerSchema = new mongoose.Schema(
   {
+    suspended: { type: Boolean, default: false, index: true },
     username: {
       type: String,
       required: [true, 'Username is required'],
@@ -68,6 +69,7 @@ const FarmerSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    verificationNote: String,
     farmerDetails: {
       farmSizeAcres: { type: Number, default: 5 },
       primaryCrops: [{ type: String }],
@@ -83,7 +85,7 @@ const FarmerSchema = new mongoose.Schema(
   {
     collection: 'farmers',
     timestamps: true,
-  }
+  },
 );
 
 // Geo index for proximity queries
@@ -101,4 +103,6 @@ FarmerSchema.methods.toSafeObject = function () {
   return obj;
 };
 
+FarmerSchema.index({ suspended: 1, _id: 1 });
+FarmerSchema.index({ verified: 1, createdAt: -1 });
 module.exports = mongoose.model('Farmer', FarmerSchema);

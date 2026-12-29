@@ -20,11 +20,36 @@ const TimelineEventSchema = new mongoose.Schema(
       default: 'System',
     },
   },
-  { _id: false }
+  { _id: false },
 );
 
 const OrderSchema = new mongoose.Schema(
   {
+    dispute: {
+      status: String,
+      reason: String,
+      openedBy: String,
+      openedAt: Date,
+      resolution: String,
+      resolvedAt: Date,
+    },
+    checkoutKey: String,
+    checkoutGroup: { type: String, index: true },
+    lineNumber: Number,
+    origin: {
+      district: String,
+      state: String,
+      harvestDate: Date,
+      farmingType: String,
+      mandiDate: Date,
+      mandiPrice: Number,
+    },
+    crop: String,
+    variety: String,
+    refund: { reason: String, status: String, requestedAt: Date, response: String },
+    deliveryFee: Number,
+    deliveryDays: Number,
+    review: { rating: Number, comment: String },
     listingId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Listing',
@@ -52,6 +77,7 @@ const OrderSchema = new mongoose.Schema(
       type: Number,
       required: [true, 'Agreed price per kg is required'],
     },
+    totalPaise: { type: Number, min: 0, validate: Number.isSafeInteger },
     totalAmount: {
       type: Number,
       required: [true, 'Total amount is required'],
@@ -83,6 +109,10 @@ const OrderSchema = new mongoose.Schema(
       pincode: { type: String, default: '' },
       contactPhone: { type: String, default: '' },
     },
+    gatewayOrder: { type: String, unique: true, sparse: true },
+    gatewayPayment: { type: String, unique: true, sparse: true },
+    gatewayRefund: String,
+    paidAt: Date,
     paymentStatus: {
       type: String,
       enum: ['pending', 'paid'],
@@ -90,13 +120,33 @@ const OrderSchema = new mongoose.Schema(
     },
     paymentMethod: {
       type: String,
-      enum: ['Cash on Delivery', 'Direct UPI Transfer', 'Kisan Escrow Pay', 'Bank Transfer'],
+      enum: [
+        'Razorpay',
+        'Cash on Delivery',
+        'Direct UPI Transfer',
+        'Kisan Escrow Pay',
+        'Bank Transfer',
+      ],
       default: 'Direct UPI Transfer',
     },
   },
   {
     timestamps: true,
-  }
+  },
 );
 
+OrderSchema.index(
+  { buyerId: 1, checkoutKey: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { checkoutKey: { $type: 'string' } },
+  },
+);
+
+OrderSchema.index({ buyerId: 1, createdAt: -1 });
+OrderSchema.index({ farmerId: 1, createdAt: -1 });
+OrderSchema.index({ listingId: 1, status: 1 });
+OrderSchema.index({ createdAt: -1 });
+OrderSchema.index({ paymentMethod: 1, paymentStatus: 1, status: 1, createdAt: 1 });
+OrderSchema.index({ 'dispute.status': 1, 'dispute.openedAt': -1 });
 module.exports = mongoose.model('Order', OrderSchema);

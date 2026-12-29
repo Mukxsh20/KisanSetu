@@ -17,7 +17,7 @@ export default function Toast({ toast, onClose }) {
   };
 
   return (
-    <div className="fixed bottom-6 right-6 z-50 animate-bounce-short">
+    <div role="status" className="fixed bottom-20 right-4 left-4 md:left-auto z-50 animate-bounce-short">
       <div
         className={`flex items-start gap-3 p-4 rounded-md shadow-hard-xl border-3 ${borderColors[toast.type || 'info']
           } max-w-sm`}
@@ -28,7 +28,7 @@ export default function Toast({ toast, onClose }) {
           <p className="text-xs text-[#4E3C2D] font-medium leading-relaxed">{toast.message}</p>
         </div>
         <button
-          onClick={onClose}
+          aria-label="Dismiss" onClick={onClose}
           className="text-[#7A6652] hover:text-[#2A1F16] p-1 rounded hover:bg-[#F6EEDC] transition-colors cursor-pointer"
         >
           <X className="w-4 h-4" />

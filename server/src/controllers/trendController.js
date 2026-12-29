@@ -1,38 +1,70 @@
+const { describe, key } = require('../services/marketPrices');
+const visible = require('../services/availability');
+const literalSearch = require('../utils/search');
 const PriceHistory = require('../models/PriceHistory');
 const Listing = require('../models/Listing');
-const { getDistrictCropBenchmark, DEFAULT_CROP_BENCHMARKS } = require('../services/fairPriceService');
+const { getDistrictCropBenchmark } = require('../services/fairPriceService');
 
 // GET /api/price-trends?crop=&district=
 const getPriceTrends = async (req, res) => {
   try {
-    const { crop = 'Wheat', district = 'Pune', months = 6 } = req.query;
+    const { state = '', crop = 'Wheat', district = 'Pune', months = 6 } = req.query;
 
+    if (
+      typeof state !== 'string' ||
+      typeof crop !== 'string' ||
+      typeof district !== 'string' ||
+      !/^([1-9]|1[0-2])$/.test(String(months))
+    )
+      return res.status(400).json({ message: 'Invalid market filters.' });
     const startDate = new Date();
     startDate.setMonth(startDate.getMonth() - parseInt(months, 10));
 
-    // Fetch price history for the crop and district
-    let history = await PriceHistory.find({
-      crop: { $regex: new RegExp(`^${crop}$`, 'i') },
-      district: { $regex: new RegExp(`^${district}$`, 'i') },
+    const official = await PriceHistory.find({
+      ...(state ? { marketKey: key(state, district, crop) } : {}),
+      source: 'mandi_api',
+      ...(state ? { state: literalSearch(state, true) } : {}),
+      feedKey: { $exists: true },
+      crop: literalSearch(crop, true),
+      district: literalSearch(district, true),
       date: { $gte: startDate },
     })
       .sort({ date: 1 })
       .lean();
+    const latest = official.at(-1);
+    // Fetch price history for the crop and district
+    let history = latest
+      ? official
+      : await PriceHistory.find({
+          source: { $ne: 'mandi_api' },
+          crop: { $regex: literalSearch(crop, true) },
+          district: { $regex: literalSearch(district, true) },
+          date: { $gte: startDate },
+        })
+          .sort({ date: 1 })
+          .lean();
 
     // If no records found for this district, fallback to all districts for this crop
+    const coverage = history.length ? district : 'All districts';
     if (history.length === 0) {
       history = await PriceHistory.find({
-        crop: { $regex: new RegExp(`^${crop}$`, 'i') },
+        source: { $ne: 'mandi_api' },
+        crop: { $regex: literalSearch(crop, true) },
         date: { $gte: startDate },
       })
-        .sort({ date: 1 })
+        .sort({ date: -1 })
         .limit(30)
         .lean();
+      history.reverse();
     }
 
     // Format chart points
     const trendData = history.map((item) => ({
-      date: new Date(item.date).toLocaleDateString('en-IN', { month: 'short', day: 'numeric' }),
+      date: new Date(item.date).toLocaleDateString('en-IN', {
+        timeZone: 'Asia/Kolkata',
+        month: 'short',
+        day: 'numeric',
+      }),
       rawDate: item.date,
       avgPrice: item.avgPrice,
       minPrice: item.minPrice || Math.round(item.avgPrice * 0.9),
@@ -41,22 +73,29 @@ const getPriceTrends = async (req, res) => {
     }));
 
     // Current benchmark
-    const currentBenchmark = await getDistrictCropBenchmark(crop, district);
+    const currentBenchmark = await getDistrictCropBenchmark(crop, district, state);
 
     // Live active listings stats for this crop in district
-    const liveListings = await Listing.find({
-      crop: { $regex: new RegExp(`^${crop}$`, 'i') },
-      'location.district': { $regex: new RegExp(`^${district}$`, 'i') },
-      status: 'available',
-    }).select('pricePerKg quantityKg');
-
-    const livePrices = liveListings.map((l) => l.pricePerKg);
-    const minLivePrice = livePrices.length ? Math.min(...livePrices) : currentBenchmark;
-    const maxLivePrice = livePrices.length ? Math.max(...livePrices) : currentBenchmark;
-    const avgLivePrice = livePrices.length
-      ? Math.round((livePrices.reduce((a, b) => a + b, 0) / livePrices.length) * 10) / 10
-      : currentBenchmark;
-
+    const [stats] = await Listing.aggregate([
+      {
+        $match: {
+          crop: literalSearch(crop, true),
+          'location.district': literalSearch(district, true),
+          ...(state ? { 'location.state': literalSearch(state, true) } : {}),
+          status: 'available',
+          ...(await visible()),
+        },
+      },
+      {
+        $group: {
+          _id: null,
+          count: { $sum: 1 },
+          min: { $min: '$pricePerKg' },
+          max: { $max: '$pricePerKg' },
+          average: { $avg: '$pricePerKg' },
+        },
+      },
+    ]);
     return res.status(200).json({
       success: true,
       crop,
@@ -65,19 +104,20 @@ const getPriceTrends = async (req, res) => {
       fairPriceFloor: Math.round(currentBenchmark * 0.7 * 10) / 10, // 30% below is distress floor
       recommendedFarmerPrice: Math.round(currentBenchmark * 0.95 * 10) / 10,
       liveMarketStats: {
-        activeListingsCount: liveListings.length,
-        minPrice: minLivePrice,
-        maxPrice: maxLivePrice,
-        avgPrice: avgLivePrice,
+        activeListingsCount: stats?.count || 0,
+        minPrice: stats?.min ?? null,
+        maxPrice: stats?.max ?? null,
+        avgPrice: stats ? Math.round(stats.average * 10) / 10 : null,
       },
+      mandi: describe(latest),
+      coverage,
       trends: trendData,
     });
   } catch (error) {
-    console.error('Error fetching price trends:', error);
+    console.error('Error fetching price trends:', error.name, error.code);
     return res.status(500).json({
       success: false,
       message: 'Failed to fetch price trend data',
-      error: error.message,
     });
   }
 };
@@ -85,9 +125,9 @@ const getPriceTrends = async (req, res) => {
 // GET /api/crops-districts
 const getCropsAndDistricts = async (req, res) => {
   try {
-    const crops = await Listing.distinct('crop');
-    const categories = await Listing.distinct('category');
-    const districts = await Listing.distinct('location.district');
+    const crops = await Listing.distinct('crop', await visible());
+    const categories = await Listing.distinct('category', await visible());
+    const districts = await Listing.distinct('location.district', await visible());
 
     // Combine with common Indian agricultural hubs
     const defaultDistricts = [
@@ -122,7 +162,9 @@ const getCropsAndDistricts = async (req, res) => {
     return res.status(200).json({
       success: true,
       crops: combinedCrops,
-      categories: categories.length ? categories : ['Grains', 'Vegetables', 'Fruits', 'Pulses', 'Spices', 'Oilseeds'],
+      categories: categories.length
+        ? categories
+        : ['Grains', 'Vegetables', 'Fruits', 'Pulses', 'Spices', 'Oilseeds'],
       districts: combinedDistricts,
     });
   } catch (error) {
@@ -133,7 +175,29 @@ const getCropsAndDistricts = async (req, res) => {
   }
 };
 
+async function board(req, res, next) {
+  try {
+    const ids = String(req.query.ids || '').split(',');
+    if (ids.length > 5 || ids.some((id) => !/^[a-f0-9]{24}$/.test(id))) return res.sendStatus(400);
+    const docs = await Listing.find({ _id: { $in: ids }, ...(await visible()) })
+      .select('crop location.state location.district')
+      .lean();
+    const market = (l) => key(l.location.state, l.location.district, l.crop);
+    const quotes = await PriceHistory.aggregate([
+      { $match: { marketKey: { $in: docs.map(market) }, source: 'mandi_api' } },
+      { $sort: { marketKey: 1, date: -1 } },
+      { $group: { _id: '$marketKey', latest: { $first: '$$ROOT' } } },
+    ]);
+    const prices = new Map(quotes.map((q) => [q._id, describe(q.latest)]));
+    res
+      .set('Cache-Control', 'private, max-age=60')
+      .json(Object.fromEntries(docs.map((l) => [l._id, prices.get(market(l)) || null])));
+  } catch (error) {
+    next(error);
+  }
+}
 module.exports = {
+  board,
   getPriceTrends,
   getCropsAndDistricts,
 };

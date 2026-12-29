@@ -1,0 +1,12 @@
+client/originals/
+server/tests/
+scripts/
+**/.env
+**/.env.*
+**/node_modules/
+**/dist/
+.env*
+.git/
+.github/
+server/src/seed/
+.DS_Store

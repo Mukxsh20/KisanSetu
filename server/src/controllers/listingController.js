@@ -1,3 +1,6 @@
+const visible = require('../services/availability');
+const literalSearch = require('../utils/search');
+const { saveListing } = require('../middleware/upload');
 const Listing = require('../models/Listing');
 const Farmer = require('../models/Farmer');
 const Order = require('../models/Order');
@@ -46,14 +49,29 @@ const getListings = async (req, res) => {
     }
 
     // Build Match criteria
-    const match = {};
+    const match = await visible();
 
+    if (req.query.harvestMonth) {
+      const month = req.query.harvestMonth;
+      if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
+        return res.status(400).json({ message: 'Invalid harvest month' });
+      }
+      const first = new Date(month + '-01T00:00:00Z');
+      const next = new Date(first);
+      next.setUTCMonth(next.getUTCMonth() + 1);
+      match.harvestDate = { $gte: first, $lt: next };
+    }
+    if (req.query.farmer) {
+      if (!/^[a-f0-9]{24}$/i.test(req.query.farmer))
+        return res.status(400).json({ message: 'Invalid grower' });
+      match.farmerId = new Farmer.base.Types.ObjectId(req.query.farmer);
+    }
     if (status !== 'all') {
       match.status = status;
     }
 
     if (crop) {
-      match.crop = { $regex: new RegExp(crop.trim(), 'i') };
+      match.crop = { $regex: literalSearch(crop) };
     }
 
     if (category) {
@@ -61,7 +79,7 @@ const getListings = async (req, res) => {
     }
 
     if (district) {
-      match['location.district'] = { $regex: new RegExp(district.trim(), 'i') };
+      match['location.district'] = { $regex: literalSearch(district) };
     }
 
     if (farmingType) {
@@ -75,7 +93,7 @@ const getListings = async (req, res) => {
     }
 
     if (search) {
-      const searchRegex = new RegExp(search.trim(), 'i');
+      const searchRegex = literalSearch(search);
       match.$or = [
         { crop: searchRegex },
         { variety: searchRegex },
@@ -86,10 +104,11 @@ const getListings = async (req, res) => {
     }
 
     // Sort definition
-    let sortObj = { createdAt: -1 };
-    if (sort === 'price_asc') sortObj = { pricePerKg: 1 };
-    if (sort === 'price_desc') sortObj = { pricePerKg: -1 };
-    if (sort === 'newest') sortObj = { createdAt: -1 };
+    let sortObj = { createdAt: -1, _id: -1 };
+    if (sort === 'harvest') sortObj = { harvestDate: -1, _id: -1 };
+    if (sort === 'price_asc') sortObj = { pricePerKg: 1, _id: 1 };
+    if (sort === 'price_desc') sortObj = { pricePerKg: -1, _id: -1 };
+    if (sort === 'newest') sortObj = { createdAt: -1, _id: -1 };
 
     // Case 1: Proximity / Geospatial search with $geoNear
     if (coords) {
@@ -139,6 +158,8 @@ const getListings = async (req, res) => {
           quantityKg: 1,
           initialQuantityKg: 1,
           pricePerKg: 1,
+          deliveryDays: 1,
+          deliveryFee: 1,
           harvestDate: 1,
           images: 1,
           description: 1,
@@ -155,10 +176,12 @@ const getListings = async (req, res) => {
             _id: '$farmer._id',
             username: '$farmer.username',
             name: '$farmer.name',
-            phone: '$farmer.phone',
-            location: '$farmer.location',
+            location: { district: '$farmer.location.district', state: '$farmer.location.state' },
             verified: '$farmer.verified',
-            farmerDetails: '$farmer.farmerDetails',
+            farmerDetails: {
+              farmingType: '$farmer.farmerDetails.farmingType',
+              primaryCrops: '$farmer.farmerDetails.primaryCrops',
+            },
           },
         },
       });
@@ -196,17 +219,22 @@ const getListings = async (req, res) => {
     // Case 2: Standard non-geo query with pagination
     let query = Listing.find(match).populate(
       'farmerId',
-      'username name phone location verified farmerDetails'
+      'username name location.district location.state verified farmerDetails.farmingType farmerDetails.primaryCrops',
     );
 
     if (onlyVerified === 'true') {
-      const verifiedFarmers = await Farmer.find({ verified: true }).select('_id');
+      const verifiedFarmers = await Farmer.find({
+        verified: true,
+        ...(match.farmerId && { _id: match.farmerId }),
+      }).select('_id');
       const verifiedIds = verifiedFarmers.map((f) => f._id);
       query = query.where('farmerId').in(verifiedIds);
     }
 
-    const totalCount = await Listing.countDocuments(match);
-    const listings = await query.sort(sortObj).skip(skip).limit(limitNum).lean();
+    const [totalCount, listings] = await Promise.all([
+      Listing.countDocuments(query.getFilter()),
+      query.sort(sortObj).skip(skip).limit(limitNum).lean(),
+    ]);
 
     return res.status(200).json({
       success: true,
@@ -218,11 +246,10 @@ const getListings = async (req, res) => {
       listings,
     });
   } catch (error) {
-    console.error('Error fetching listings:', error);
+    console.error('Error fetching listings:', error.name, error.code);
     return res.status(500).json({
       success: false,
       message: 'Failed to retrieve produce listings',
-      error: error.message,
     });
   }
 };
@@ -230,9 +257,9 @@ const getListings = async (req, res) => {
 // GET /api/listings/:id
 const getListingById = async (req, res) => {
   try {
-    const listing = await Listing.findById(req.params.id).populate(
+    const listing = await Listing.findOne({ _id: req.params.id, ...(await visible()) }).populate(
       'farmerId',
-      'username name phone location verified farmerDetails createdAt'
+      'username name location.district location.state verified farmerDetails.farmingType farmerDetails.primaryCrops createdAt',
     );
 
     if (!listing) {
@@ -242,111 +269,152 @@ const getListingById = async (req, res) => {
       });
     }
 
+    const [growerRating] = await Order.aggregate([
+      {
+        $match: {
+          farmerId: listing.farmerId?._id,
+          status: 'delivered',
+          'review.rating': { $exists: true },
+        },
+      },
+      { $group: { _id: null, average: { $avg: '$review.rating' }, count: { $sum: 1 } } },
+    ]);
     // Also fetch district benchmark for real-time comparative context
     const benchmarkPrice = await getDistrictCropBenchmark(
       listing.crop,
-      listing.location?.district || 'Pune'
+      listing.location?.district || 'Pune',
+      listing.location?.state,
     );
 
     return res.status(200).json({
       success: true,
-      listing,
+      listing: {
+        ...listing.toObject(),
+        growerRating,
+        reviews: await Order.find({
+          listingId: listing._id,
+          status: 'delivered',
+          'review.rating': { $exists: true },
+        })
+          .select('review')
+          .sort({ updatedAt: -1 })
+          .limit(20)
+          .lean(),
+      },
       benchmarkPrice,
     });
   } catch (error) {
     return res.status(500).json({
       success: false,
       message: 'Error fetching listing details',
-      error: error.message,
     });
   }
 };
 
+async function buildListing(farmer, input, files = []) {
+  const {
+    crop,
+    variety,
+    category,
+    quantityKg,
+    pricePerKg,
+    harvestDate,
+    farmingType,
+    description,
+    village,
+    district,
+    state,
+    lng,
+    lat,
+  } = input;
+
+  // Determine location coordinates
+  let coords = farmer.location?.geo?.coordinates || [73.8567, 18.5204];
+  if (lng !== undefined && lat !== undefined) {
+    coords = [parseFloat(lng), parseFloat(lat)];
+  } else if (district && DISTRICT_COORDS[district]) {
+    coords = DISTRICT_COORDS[district];
+  }
+
+  const listingDistrict = district || farmer.location?.district || 'Pune';
+  const listingState = state || farmer.location?.state || 'Maharashtra';
+  const listingVillage = village || farmer.location?.village || '';
+
+  const images = files.map((image) => '/uploads/' + image._id);
+
+  // Fair-Price Anomaly Evaluation (Distress sale detector)
+  const priceEval = await evaluateListingPrice(
+    crop,
+    listingDistrict,
+    parseFloat(pricePerKg),
+    listingState,
+  );
+
+  return new Listing({
+    availableFrom: input.availableFrom,
+    lowStockKg: input.lowStockKg,
+    farmerId: farmer._id,
+    crop,
+    variety: variety || 'Standard',
+    category: category || 'Vegetables',
+    quantityKg: parseFloat(quantityKg),
+    initialQuantityKg: parseFloat(quantityKg),
+    pricePerKg: parseFloat(pricePerKg),
+    deliveryFee: input.deliveryFee,
+    deliveryDays: input.deliveryDays,
+    harvestDate: new Date(harvestDate),
+    images,
+    description: description || '',
+    farmingType: farmingType || 'Conventional',
+    location: {
+      village: listingVillage,
+      district: listingDistrict,
+      state: listingState,
+      geo: {
+        type: 'Point',
+        coordinates: coords,
+      },
+    },
+    flagged: priceEval.flagged,
+    flagReason: priceEval.flagReason,
+    districtBenchmarkPrice: priceEval.benchmarkPrice,
+    status: 'available',
+  });
+}
+
+async function bulkListings(req, res, next) {
+  try {
+    const rows = [];
+    for (const input of req.body.rows) rows.push(await buildListing(req.user, input));
+    await Listing.db.transaction(async (session) => {
+      await Listing.insertMany(rows, { session, ordered: true });
+    });
+    return res.status(201).json({ count: rows.length });
+  } catch (error) {
+    next(error);
+  }
+}
+
 // POST /api/listings (Farmer only)
 const createListing = async (req, res) => {
   try {
-    const farmer = req.user;
-    const {
-      crop,
-      variety,
-      category,
-      quantityKg,
-      pricePerKg,
-      harvestDate,
-      farmingType,
-      description,
-      village,
-      district,
-      state,
-      lng,
-      lat,
-    } = req.body;
-
-    // Determine location coordinates
-    let coords = farmer.location?.geo?.coordinates || [73.8567, 18.5204];
-    if (lng !== undefined && lat !== undefined) {
-      coords = [parseFloat(lng), parseFloat(lat)];
-    } else if (district && DISTRICT_COORDS[district]) {
-      coords = DISTRICT_COORDS[district];
-    }
-
-    const listingDistrict = district || farmer.location?.district || 'Pune';
-    const listingState = state || farmer.location?.state || 'Maharashtra';
-    const listingVillage = village || farmer.location?.village || '';
-
-    // Handle uploaded images
-    let images = [];
-    if (req.files && req.files.length > 0) {
-      images = req.files.map((file) => `/uploads/${file.filename}`);
-    } else if (req.body.images) {
-      images = Array.isArray(req.body.images) ? req.body.images : [req.body.images];
-    }
-
-    // Fallback produce image if none uploaded
-    if (images.length === 0) {
-      images = [`https://images.unsplash.com/photo-1597362925123-77861d3fbac7?w=600&auto=format&fit=crop&q=80`];
-    }
-
-    // Fair-Price Anomaly Evaluation (Distress sale detector)
-    const priceEval = await evaluateListingPrice(crop, listingDistrict, parseFloat(pricePerKg));
-
-    const listing = await Listing.create({
-      farmerId: farmer._id,
-      crop,
-      variety: variety || 'Standard',
-      category: category || 'Vegetables',
-      quantityKg: parseFloat(quantityKg),
-      initialQuantityKg: parseFloat(quantityKg),
-      pricePerKg: parseFloat(pricePerKg),
-      harvestDate: new Date(harvestDate),
-      images,
-      description: description || '',
-      farmingType: farmingType || 'Conventional',
-      location: {
-        village: listingVillage,
-        district: listingDistrict,
-        state: listingState,
-        geo: {
-          type: 'Point',
-          coordinates: coords,
-        },
-      },
-      flagged: priceEval.flagged,
-      flagReason: priceEval.flagReason,
-      districtBenchmarkPrice: priceEval.benchmarkPrice,
-      status: 'available',
-    });
-
+    const listing = await buildListing(req.user, req.body, req.images);
+    const priceEval = {
+      flagged: listing.flagged,
+      flagReason: listing.flagReason,
+      benchmarkPrice: listing.districtBenchmarkPrice,
+    };
+    await saveListing(listing, req.images, req.user);
     const populatedListing = await Listing.findById(listing._id).populate(
       'farmerId',
-      'username name phone location verified farmerDetails'
+      'username name location.district location.state verified farmerDetails.farmingType farmerDetails.primaryCrops',
     );
 
     return res.status(201).json({
       success: true,
       message: priceEval.flagged
         ? 'Listing created! Note: Price was flagged as lower than district average.'
-        : 'Listing created successfully and is now active for buyers!',
+        : 'Listing saved successfully.',
       listing: populatedListing,
       fairPriceAlert: priceEval.flagged
         ? {
@@ -357,11 +425,10 @@ const createListing = async (req, res) => {
         : null,
     });
   } catch (error) {
-    console.error('Error creating listing:', error);
+    console.error('Error creating listing:', error.name, error.code);
     return res.status(500).json({
       success: false,
       message: 'Failed to create listing',
-      error: error.message,
     });
   }
 };
@@ -369,7 +436,7 @@ const createListing = async (req, res) => {
 // PUT /api/listings/:id (Farmer only, owner check)
 const updateListing = async (req, res) => {
   try {
-    const listing = await Listing.findById(req.params.id);
+    const listing = await Listing.findOne({ _id: req.params.id, archived: { $ne: true } });
 
     if (!listing) {
       return res.status(404).json({ success: false, message: 'Listing not found' });
@@ -392,7 +459,6 @@ const updateListing = async (req, res) => {
       harvestDate,
       farmingType,
       description,
-      status,
       village,
       district,
       state,
@@ -400,14 +466,25 @@ const updateListing = async (req, res) => {
       lat,
     } = req.body;
 
+    if (req.body.revision !== undefined && req.body.revision !== listing.__v) {
+      return res
+        .status(409)
+        .json({ message: 'Stock or listing details changed. Refresh before editing.' });
+    }
+    for (const field of ['availableFrom', 'lowStockKg', 'paused']) {
+      if (req.body[field] !== undefined) listing[field] = req.body[field];
+    }
     if (crop) listing.crop = crop;
     if (variety) listing.variety = variety;
     if (category) listing.category = category;
     if (quantityKg !== undefined) listing.quantityKg = parseFloat(quantityKg);
+    for (const key of ['deliveryFee', 'deliveryDays']) {
+      if (req.body[key] !== undefined) listing[key] = req.body[key];
+    }
     if (harvestDate) listing.harvestDate = new Date(harvestDate);
     if (farmingType) listing.farmingType = farmingType;
     if (description !== undefined) listing.description = description;
-    if (status) listing.status = status;
+    if (quantityKg !== undefined) listing.status = quantityKg < 1 ? 'sold_out' : 'available';
 
     if (village !== undefined) listing.location.village = village;
     if (district) listing.location.district = district;
@@ -419,11 +496,10 @@ const updateListing = async (req, res) => {
       };
     }
 
-    // Handle new uploaded files
-    if (req.files && req.files.length > 0) {
-      const newImages = req.files.map((file) => `/uploads/${file.filename}`);
-      listing.images = [...listing.images, ...newImages];
+    if (listing.images.length + req.images.length > 5) {
+      return res.status(400).json({ success: false, message: 'Maximum five images.' });
     }
+    listing.images.push(...req.images.map((image) => '/uploads/' + image._id));
 
     // If price changed, re-evaluate fair pricing anomaly
     if (pricePerKg !== undefined) {
@@ -431,14 +507,15 @@ const updateListing = async (req, res) => {
       const priceEval = await evaluateListingPrice(
         listing.crop,
         listing.location.district,
-        listing.pricePerKg
+        listing.pricePerKg,
+        listing.location.state,
       );
       listing.flagged = priceEval.flagged;
       listing.flagReason = priceEval.flagReason;
       listing.districtBenchmarkPrice = priceEval.benchmarkPrice;
     }
 
-    await listing.save();
+    await saveListing(listing, req.images, req.user);
 
     return res.status(200).json({
       success: true,
@@ -446,10 +523,13 @@ const updateListing = async (req, res) => {
       listing,
     });
   } catch (error) {
+    if (error.name === 'VersionError')
+      return res
+        .status(409)
+        .json({ success: false, message: 'Listing changed. Refresh before retrying.' });
     return res.status(500).json({
       success: false,
       message: 'Failed to update listing',
-      error: error.message,
     });
   }
 };
@@ -457,7 +537,7 @@ const updateListing = async (req, res) => {
 // DELETE /api/listings/:id (Farmer only, owner check)
 const deleteListing = async (req, res) => {
   try {
-    const listing = await Listing.findById(req.params.id);
+    const listing = await Listing.findOne({ _id: req.params.id, archived: { $ne: true } });
 
     if (!listing) {
       return res.status(404).json({ success: false, message: 'Listing not found' });
@@ -470,17 +550,21 @@ const deleteListing = async (req, res) => {
       });
     }
 
-    await Listing.findByIdAndDelete(req.params.id);
+    listing.archived = true;
+    await saveListing(listing, [], req.user);
 
     return res.status(200).json({
       success: true,
       message: 'Listing deleted successfully',
     });
   } catch (error) {
+    if (error.name === 'VersionError')
+      return res
+        .status(409)
+        .json({ success: false, message: 'Listing changed. Refresh before retrying.' });
     return res.status(500).json({
       success: false,
       message: 'Failed to delete listing',
-      error: error.message,
     });
   }
 };
@@ -488,7 +572,8 @@ const deleteListing = async (req, res) => {
 // GET /api/listings/farmer/mine (Farmer only)
 const getMyListings = async (req, res) => {
   try {
-    const listings = await Listing.find({ farmerId: req.user._id })
+    const listings = await Listing.find({ farmerId: req.user._id, archived: { $ne: true } })
+      .select('+lowStockKg +moderationNote')
       .sort({ createdAt: -1 })
       .lean();
 
@@ -496,7 +581,13 @@ const getMyListings = async (req, res) => {
     const listingIds = listings.map((l) => l._id);
     const orderCounts = await Order.aggregate([
       { $match: { listingId: { $in: listingIds } } },
-      { $group: { _id: '$listingId', totalOrders: { $sum: 1 }, pendingOrders: { $sum: { $cond: [{ $eq: ['$status', 'pending'] }, 1, 0] } } } },
+      {
+        $group: {
+          _id: '$listingId',
+          totalOrders: { $sum: 1 },
+          pendingOrders: { $sum: { $cond: [{ $eq: ['$status', 'pending'] }, 1, 0] } },
+        },
+      },
     ]);
 
     const countMap = {};
@@ -518,12 +609,12 @@ const getMyListings = async (req, res) => {
     return res.status(500).json({
       success: false,
       message: 'Failed to fetch your listings',
-      error: error.message,
     });
   }
 };
 
 module.exports = {
+  bulkListings,
   getListings,
   getListingById,
   createListing,

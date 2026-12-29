@@ -14,20 +14,22 @@ const { evaluateListingPrice } = require('../services/fairPriceService');
 async function runSeed() {
   try {
     console.log('\n🌱 Starting KisanSetu Database Seed Process...');
+    if (!['development', 'test'].includes(env.NODE_ENV) || process.env.VERCEL ||
+        !/^mongodb:\/\/(localhost|127\.0\.0\.1)(:\d+)?\/kisan_(demo|test)(\?replicaSet=[\w-]+)?$/.test(env.MONGO_URI) ||
+        process.env.ALLOW_DEMO_RESET !== 'yes') {
+      throw new Error('Seed requires an explicit reset of a local kisan_demo or kisan_test database.');
+    }
     await connectDB(env.MONGO_URI);
+    await mongoose.connection.collection('sessions').deleteMany({});
+    await mongoose.connection.collection('produceimages').deleteMany({});
 
     // 1. Clean existing collections (farmers, consumers, admins, listings, orders, pricehistories)
-    console.log('🧹 Clearing old collections and dropping legacy users collection...');
+    console.log('🧹 Resetting local demo collections...');
     
-    // Drop legacy 'users' collection if present
-    const existingCollections = await mongoose.connection.db.listCollections().toArray();
-    const existingNames = existingCollections.map((c) => c.name);
-    if (existingNames.includes('users')) {
-      await mongoose.connection.db.dropCollection('users');
-      console.log('🗑️ Dropped deprecated legacy "users" collection from database.');
-    }
-
     await Promise.all([
+      require('../models/Audit').Audit.deleteMany({}),
+      require('../models/Shopping').deleteMany({}),
+      require('../models/Identity').Identity.deleteMany({}),
       Farmer.deleteMany({}),
       Consumer.deleteMany({}),
       Admin.deleteMany({}),
@@ -92,7 +94,7 @@ async function runSeed() {
           avgPrice,
           minPrice,
           maxPrice,
-          source: 'mandi_api',
+          source: 'computed',
         });
       }
     }

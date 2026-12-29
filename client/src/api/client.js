@@ -2,40 +2,26 @@ import axios from 'axios';
 
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_URL ? `${import.meta.env.VITE_API_URL}/api` : '/api',
+  withCredentials: true,
   headers: {
+    'X-Kisan-Request': '1',
     'Content-Type': 'application/json',
   },
 });
 
-// Request interceptor: attach token
-api.interceptors.request.use(
-  (config) => {
-    const token = localStorage.getItem('kisan_token');
-    if (token) {
-      config.headers.Authorization = `Bearer ${token}`;
-    }
-    return config;
-  },
-  (error) => Promise.reject(error)
-);
-
-// Response interceptor: handle 401s gracefully
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response?.status === 401) {
-      // Don't auto-redirect on public check
-      if (!error.config.url.includes('/auth/me')) {
-        localStorage.removeItem('kisan_token');
-        localStorage.removeItem('kisan_user');
-      }
+    if (error.response?.status === 401 && !error.config.url.startsWith('/auth/')) {
+      window.dispatchEvent(new Event('session-expired'));
     }
     return Promise.reject(error);
-  }
+  },
 );
 
 // API Service endpoints
 export const authApi = {
+  logout: () => api.post('/auth/logout'),
   login: (data) => api.post('/auth/login', data),
   register: (data) => api.post('/auth/register', data),
   getMe: () => api.get('/auth/me'),
@@ -43,7 +29,7 @@ export const authApi = {
 };
 
 export const listingsApi = {
-  getListings: (params) => api.get('/listings', { params }),
+  getListings: (params, signal) => api.get('/listings', { params, signal }),
   getListingById: (id) => api.get(`/listings/${id}`),
   createListing: (formData) =>
     api.post('/listings', formData, {
@@ -57,10 +43,20 @@ export const listingsApi = {
   getMyListings: () => api.get('/listings/farmer/mine'),
 };
 
+export const shoppingApi = {
+  load: () => api.get('/shopping'),
+  save: (changes) => api.put('/shopping', changes),
+  quote: (ids) => api.post('/shopping/quote', { ids }),
+};
 export const ordersApi = {
-  createOrder: (data) => api.post('/orders', data),
+  checkout: (data, key) =>
+    api.post('/orders/checkout', data, { headers: { 'Idempotency-Key': key } }),
+  cancel: (id) => api.post('/orders/' + id + '/cancel'),
+  refund: (id, data) => api.post('/orders/' + id + '/refund', data),
+  createOrder: (data, key) => api.post('/orders', data, { headers: { 'Idempotency-Key': key } }),
   getMyOrders: (params) => api.get('/orders/mine', { params }),
   getOrderById: (id) => api.get(`/orders/${id}`),
+  review: (id, data) => api.post('/orders/' + id + '/review', data),
   updateStatus: (id, data) => api.patch(`/orders/${id}/status`, data),
   getFarmerEarnings: () => api.get('/orders/farmer/earnings'),
 };
@@ -73,12 +69,33 @@ export const adminApi = {
   getStats: () => api.get('/admin/stats'),
 };
 
+const trendCache = new Map();
+function trend(crop, district, state) {
+  const key = JSON.stringify([crop, district, state]);
+  const cached = trendCache.get(key);
+  if (cached && cached.until > Date.now()) return cached.response;
+  const response = api.get('/price-trends', { params: { crop, district, state } }).catch((err) => {
+    trendCache.delete(key);
+    throw err;
+  });
+  if (trendCache.size >= 32) trendCache.delete(trendCache.keys().next().value);
+  trendCache.set(key, { response, until: Date.now() + 60000 });
+  return response;
+}
 export const trendsApi = {
-  getPriceTrends: (crop, district) =>
-    api.get('/price-trends', { params: { crop, district } }),
-  getDistrictTrends: (crop, district) =>
-    api.get('/price-trends', { params: { crop, district } }),
+  board: (ids, signal) => api.get('/price-trends/board', { params: { ids }, signal }),
+  getPriceTrends: trend,
+  getDistrictTrends: (crop, district) => api.get('/price-trends', { params: { crop, district } }),
   getFilterMeta: () => api.get('/crops-districts/meta'),
 };
 
 export default api;
+
+export const deskApi = {
+  report: (params) => api.get('/desk/report', { params }),
+  queue: (kind, params) => api.get('/desk/queue/' + kind, { params }),
+  decide: (kind, id, action, reason) => api.patch('/desk/' + kind + '/' + id, { action, reason }),
+  dispute: (id, reason) => api.post('/desk/orders/' + id + '/dispute', { reason }),
+  edit: (id, fields) => api.put('/listings/' + id, fields),
+  bulk: (rows) => api.post('/listings/bulk', { rows }),
+};

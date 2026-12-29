@@ -63,11 +63,11 @@ export default function PriceTrendChart({
           <div className="flex items-center gap-2">
             <TrendingUp className="w-5 h-5 text-[#3E6B2E]" />
             <h4 className="font-display font-bold text-[#2A1F16] text-lg sm:text-xl">
-              6-Month APMC Mandi Price Trend: {crop} ({district})
+              Six-month price trend: {crop} ({district})
             </h4>
           </div>
           <p className="text-xs font-semibold text-[#7A6652] mt-0.5">
-            Computed from APMC Mandi Market Historical Records
+            Indicative prices per kilogram
           </p>
         </div>
 
@@ -76,14 +76,15 @@ export default function PriceTrendChart({
           <div className="flex items-center gap-1.5 bg-[#F6EEDC] px-2.5 py-1 rounded border border-[#2A1F16]">
             <span className="w-3 h-3 rounded-full bg-[#3E6B2E] border border-[#2A1F16]" />
             <span className="text-[#2A1F16]">
-              District Benchmark: <strong className="text-[#3E6B2E] text-sm">₹{benchmarkPrice}/kg</strong>
+              Benchmark: <strong className="text-[#3E6B2E] text-sm">₹{benchmarkPrice}/kg</strong>
             </span>
           </div>
           {fairPriceFloor > 0 && (
             <div className="flex items-center gap-1.5 bg-[#F6EEDC] px-2.5 py-1 rounded border border-[#2A1F16]">
               <span className="w-3 h-3 rounded-full bg-[#C23B22] border border-[#2A1F16]" />
               <span className="text-[#2A1F16]">
-                Fair Floor (70%): <strong className="text-[#C23B22] text-sm">₹{fairPriceFloor}/kg</strong>
+                Fair Floor (70%):{' '}
+                <strong className="text-[#C23B22] text-sm">₹{fairPriceFloor}/kg</strong>
               </span>
             </div>
           )}
@@ -157,6 +158,8 @@ export default function PriceTrendChart({
             )}
 
             <Area
+              isAnimationActive={false}
+              dot={trends.length === 1}
               type="monotone"
               dataKey="avgPrice"
               stroke="#2A1F16"
@@ -185,11 +188,16 @@ export default function PriceTrendChart({
           <div className="font-semibold text-sm leading-relaxed">
             {isDistressSale ? (
               <p>
-                <strong className="font-black">Fair-Price Advisory:</strong> This listing is priced at <strong>₹{currentPrice}/kg</strong>, which is below the district fair-price floor of <strong>₹{fairPriceFloor}/kg</strong> (distress-sale threshold). Buyers are encouraged to purchase directly to support the grower.
+                <strong className="font-black">Fair-Price Advisory:</strong> This listing is priced
+                at <strong>₹{currentPrice}/kg</strong>, which is below the district fair-price floor
+                of <strong>₹{fairPriceFloor}/kg</strong> (distress-sale threshold). Buyers are
+                encouraged to purchase directly to support the grower.
               </p>
             ) : (
               <p>
-                <strong className="font-black">Fair-Price Verified:</strong> This direct price of <strong>₹{currentPrice}/kg</strong> is within a healthy, remunerative market range compared to the district APMC benchmark of <strong>₹{benchmarkPrice}/kg</strong>.
+                <strong className="font-black">Fair-Price Verified:</strong> This direct price of{' '}
+                <strong>₹{currentPrice}/kg</strong> is within a healthy, remunerative market range
+                compared to the district APMC benchmark of <strong>₹{benchmarkPrice}/kg</strong>.
               </p>
             )}
           </div>
@@ -198,4 +206,3 @@ export default function PriceTrendChart({
     </div>
   );
 }
-

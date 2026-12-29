@@ -1,93 +1,63 @@
-const jwt = require('jsonwebtoken');
+const { randomBytes, createHash } = require('node:crypto');
+const { parse } = require('cookie');
+const mongoose = require('mongoose');
 const { env } = require('../config/env');
-const { findUserById } = require('../utils/userHelper');
+const { getModelByRole } = require('../utils/userHelper');
 
-const authenticate = async (req, res, next) => {
+const Session = mongoose.model('Session', new mongoose.Schema({
+  _id: String,
+  userId: mongoose.Schema.Types.ObjectId,
+  role: String,
+  expiresAt: { type: Date, expires: 0 },
+}));
+
+const production = env.NODE_ENV === 'production' || !!process.env.VERCEL;
+const name = production ? '__Host-kisan' : 'kisan';
+const options = { httpOnly: true, sameSite: 'lax', secure: production, path: '/' };
+const digest = value => createHash('sha256').update(value).digest('hex');
+const sessionId = req => digest(parse(req.headers.cookie || '')[name] || '');
+const allowed = user => !user.suspended && (!production || user.role !== 'admin' ||
+  (process.env.ADMIN_IDS || '').split(',').map(id => id.trim()).includes(String(user._id)));
+
+async function startSession(req, res, user) {
+  const token = randomBytes(32).toString('hex');
+  const maxAge = 12 * 60 * 60 * 1000;
+  await Session.deleteOne({ _id: sessionId(req) });
+  await Session.create({
+    _id: digest(token), userId: user._id, role: user.role,
+    expiresAt: new Date(Date.now() + maxAge),
+  });
+  res.cookie(name, token, { ...options, maxAge });
+}
+
+async function logout(req, res, next) {
   try {
-    let token = null;
-    const authHeader = req.headers.authorization;
+    await Session.deleteOne({ _id: sessionId(req) });
+    res.clearCookie(name, options).sendStatus(204);
+  } catch (error) { next(error); }
+}
 
-    if (authHeader && authHeader.startsWith('Bearer ')) {
-      token = authHeader.split(' ')[1];
-    } else if (req.cookies && req.cookies.token) {
-      token = req.cookies.token;
+async function authenticate(req, res, next) {
+  try {
+    const session = await Session.findOne({ _id: sessionId(req), expiresAt: { $gt: new Date() } });
+    const Model = session && getModelByRole(session.role);
+    const user = Model && await Model.findOne({ _id: session.userId, role: session.role });
+    if (!user || !allowed(user)) {
+      return res.status(401).json({ success: false, message: 'Please sign in.' });
     }
-
-    if (!token) {
-      return res.status(401).json({
-        success: false,
-        message: 'Authentication required. Please log in.',
-      });
-    }
-
-    const decoded = jwt.verify(token, env.JWT_SECRET);
-    const user = await findUserById(decoded.id, decoded.role);
-
-    if (!user) {
-      return res.status(401).json({
-        success: false,
-        message: 'Account not found or session has expired.',
-      });
-    }
-
     req.user = user;
     next();
-  } catch (error) {
-    return res.status(401).json({
-      success: false,
-      message: 'Invalid or expired token. Please log in again.',
-    });
-  }
-};
+  } catch (error) { next(error); }
+}
 
-const authorize = (...roles) => {
+function authorize(...roles) {
+  if (roles.includes('buyer')) roles.push('consumer');
   return (req, res, next) => {
-    if (!req.user) {
-      return res.status(401).json({
-        success: false,
-        message: 'Authentication required.',
-      });
+    if (!roles.includes(req.user?.role)) {
+      return res.status(403).json({ success: false, message: 'Access denied.' });
     }
-
-    // Treat 'consumer' and 'buyer' as interchangeable
-    const normalizedAllowedRoles = roles.map((r) => r.toLowerCase());
-    if (normalizedAllowedRoles.includes('buyer') && !normalizedAllowedRoles.includes('consumer')) {
-      normalizedAllowedRoles.push('consumer');
-    }
-    if (normalizedAllowedRoles.includes('consumer') && !normalizedAllowedRoles.includes('buyer')) {
-      normalizedAllowedRoles.push('buyer');
-    }
-
-    const userRole = (req.user.role || '').toLowerCase();
-
-    if (!normalizedAllowedRoles.includes(userRole)) {
-      return res.status(403).json({
-        success: false,
-        message: `Forbidden: Access restricted to ${roles.join(' / ')} role(s). Your current role is '${req.user.role}'.`,
-      });
-    }
-
     next();
   };
-};
+}
 
-const optionalAuth = async (req, res, next) => {
-  try {
-    const authHeader = req.headers.authorization;
-    if (authHeader && authHeader.startsWith('Bearer ')) {
-      const token = authHeader.split(' ')[1];
-      const decoded = jwt.verify(token, env.JWT_SECRET);
-      const user = await findUserById(decoded.id, decoded.role);
-      if (user) req.user = user;
-    }
-  } catch (err) {
-    // Ignore error in optionalAuth
-  }
-  next();
-};
-
-module.exports = {
-  authenticate,
-  authorize,
-  optionalAuth,
-};
+module.exports = { production, authenticate, authorize, startSession, logout, allowed, Session };

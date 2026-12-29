@@ -1,381 +1,445 @@
+import OnlinePayment from '../components/OnlinePayment';
+import Dispute from '../components/Dispute';
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import {
-  ShoppingBag,
-  Clock,
-  Truck,
-  CheckCircle2,
-  Package,
-  Calendar,
-  MapPin,
-  RefreshCw,
-  Phone,
-  ArrowRight,
-  ShieldCheck,
-  CreditCard,
-  Loader2,
-} from 'lucide-react';
+import { RefreshCw, MapPin, Heart, ShoppingBasket, Download } from 'lucide-react';
 import { ordersApi } from '../api/client';
-import { useAuth } from '../context/AuthContext';
+import { useMarket, Dialog } from '../components/Market';
+import { AddressText } from '../components/AddressBook';
+import { Crop, imageUrl } from '../components/ListingCard';
 import StatusBadge from '../components/StatusBadge';
+import './shopping.css';
 
-export default function BuyerDashboard() {
-  const { user } = useAuth();
-  const [orders, setOrders] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [filterStatus, setFilterStatus] = useState('all');
-
-  const fetchOrders = async () => {
+const stages = ['pending', 'confirmed', 'in_transit', 'delivered'];
+const rupees = (value) =>
+  '₹' + value.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const date = (value) => new Date(value).toLocaleDateString('en-IN', { dateStyle: 'medium' });
+function receipt(o) {
+  const a = o.deliveryAddress;
+  const doc = document.implementation.createHTMLDocument('KisanSetu purchase ' + o._id);
+  const style = doc.createElement('style');
+  style.textContent =
+    'body{font:16px/1.6 system-ui;color:#173c2b;max-width:720px;margin:5% auto;padding:24px;overflow-wrap:anywhere}h1{font:700 38px Georgia}h2{margin-top:32px;font-size:20px}p{margin:6px 0}strong{display:block;font-size:24px;padding-top:18px}hr{border:none;border-top:1px solid #adc4b4;margin-block:22px}';
+  doc.head.append(style);
+  const meta = doc.createElement('meta');
+  meta.setAttribute('charset', 'utf-8');
+  doc.head.prepend(meta);
+  function line(tag, value = '') {
+    const node = doc.createElement(tag);
+    node.textContent = value;
+    doc.body.append(node);
+  }
+  line('b', 'KisanSetu');
+  line('h1', o.paymentStatus === 'paid' ? 'Payment receipt' : 'Purchase record');
+  line('p', date(o.createdAt) + ' · #' + o._id);
+  line('hr');
+  line('p', 'Grower · ' + (o.farmerId?.name || 'Unavailable'));
+  line('p', 'Buyer · ' + (o.buyerId?.name || 'Unavailable'));
+  line('p', [a?.street, a?.village, a?.district, a?.state, a?.pincode].filter(Boolean).join(', '));
+  line('h2', o.crop || o.listingId?.crop || 'Produce');
+  if (o.origin?.district)
+    line(
+      'p',
+      [o.origin.district, o.origin.state, o.origin.farmingType].filter(Boolean).join(' · '),
+    );
+  if (o.origin?.harvestDate) line('p', 'Harvested · ' + date(o.origin.harvestDate));
+  line(
+    'p',
+    o.quantityKg +
+      ' kg × ' +
+      rupees(o.agreedPrice) +
+      ' = ' +
+      rupees(o.totalAmount - (o.deliveryFee || 0)),
+  );
+  line(
+    'p',
+    'Delivery · ' + (o.deliveryFee == null ? 'By agreement, excluded' : rupees(o.deliveryFee)),
+  );
+  line('strong', 'Order value · ' + rupees(o.totalAmount));
+  line('p', 'Status · ' + o.status.replace('_', ' '));
+  line('p', 'Payment · ' + o.paymentMethod + ' · ' + o.paymentStatus);
+  if (o.paidAt) line('p', 'Receipt confirmed · ' + date(o.paidAt));
+  if (o.gatewayPayment) line('p', 'Razorpay reference · ' + o.gatewayPayment);
+  if (o.gatewayRefund) line('p', 'Refund reference · ' + o.gatewayRefund);
+  if (o.refund?.status) line('p', 'Refund · ' + o.refund.status);
+  line('hr');
+  line('small', 'For your records. For a tax invoice, contact the grower.');
+  const link = document.createElement('a');
+  link.download = 'KisanSetu-' + o._id + '.html';
+  link.href = URL.createObjectURL(
+    new Blob(['<!doctype html>', doc.documentElement.outerHTML], {
+      type: 'text/html;charset=utf-8',
+    }),
+  );
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+function Purchase({ order: o, refresh }) {
+  const { add, busy } = useMarket();
+  const [action, set] = useState(''),
+    [pending, wait] = useState(false),
+    [error, report] = useState('');
+  const listing = o.listingId;
+  const crop = o.crop || listing?.crop || 'Produce',
+    refund = o.refund?.status;
+  const stage = stages.indexOf(o.status);
+  const delivered = o.status === 'delivered';
+  const title = {
+    cancel: 'Cancel this order?',
+    request: 'Request a refund',
+    received: 'Confirm refund received',
+  };
+  async function submit(e) {
+    e.preventDefault();
+    wait(true);
+    report('');
     try {
-      const res = await ordersApi.getMyOrders({ status: filterStatus !== 'all' ? filterStatus : undefined });
-      if (res.data.success) {
-        setOrders(res.data.orders);
-      }
+      if (action === 'cancel') await ordersApi.cancel(o._id);
+      else
+        await ordersApi.refund(o._id, {
+          action,
+          reason: new FormData(e.currentTarget).get('reason'),
+        });
+      set('');
+      refresh();
     } catch (err) {
-      console.error('Error fetching buyer orders:', err);
+      report(err.response?.data?.message || 'Please refresh and try again.');
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      wait(false);
     }
-  };
-
-  useEffect(() => {
-    fetchOrders();
-  }, [filterStatus]);
-
-  const handleRefresh = () => {
-    setRefreshing(true);
-    fetchOrders();
-  };
-
-  const totalSpent = orders.reduce((sum, o) => sum + (o.status !== 'cancelled' ? o.totalAmount : 0), 0);
-  const activeOrders = orders.filter((o) => ['pending', 'confirmed', 'in_transit'].includes(o.status));
-  const deliveredOrders = orders.filter((o) => o.status === 'delivered');
-
-  const getStepIndex = (status) => {
-    switch (status) {
-      case 'pending':
-        return 0;
-      case 'confirmed':
-        return 1;
-      case 'in_transit':
-        return 2;
-      case 'delivered':
-        return 3;
-      default:
-        return -1;
-    }
-  };
-
+  }
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <article className="panel">
+      <div className="row between">
+        <small>
+          #{o._id.slice(-8).toUpperCase()} · {date(o.createdAt)}
+        </small>
+        <div className="row">
+          <StatusBadge type="order" status={o.status} />
+          <StatusBadge type="payment" status={o.paymentStatus} />
+        </div>
+      </div>
+      <div className="row between">
+        <div className="row">
+          <div className="photo orderPhoto">
+            {listing?.images?.[0] ? (
+              <img src={imageUrl(listing.images[0])} alt="" />
+            ) : (
+              <Crop category={listing?.category} />
+            )}
+          </div>
+          <div>
+            <h3>{crop}</h3>
+            <small>
+              {o.quantityKg} kg × {rupees(o.agreedPrice)}
+            </small>
+            <p>{o.farmerId?.name}</p>
+          </div>
+        </div>
         <div>
-          <span className="stamp-soil font-bold mb-1 inline-block">
-            Direct Mandi Logistics
-          </span>
-          <h1 className="text-3xl sm:text-4xl font-display font-black text-soil flex items-center gap-2 mt-1">
-            <ShoppingBag className="w-8 h-8 text-paddy" />
-            <span>Buyer Order Tracking</span>
-          </h1>
-          <p className="text-sm text-soil-muted mt-1">
-            Welcome, <strong className="text-soil">{user?.name}</strong>{' '}
-            {user?.username && <span className="text-paddy">(@{user.username})</span>} • Real-time farm-gate dispatch milestone updates and purchase order records
-          </p>
+          <b className="orderTotal">{rupees(o.totalAmount)}</b>
+          <p>{o.paymentMethod}</p>
+          <small>
+            {o.deliveryFee == null
+              ? 'Delivery by agreement'
+              : rupees(o.deliveryFee) + ' delivery included'}
+          </small>
         </div>
-
-        <div className="flex items-center gap-3">
-          <button
-            onClick={handleRefresh}
-            className="btn-mandi-secondary min-h-[40px] text-xs py-2 px-3.5 font-bold cursor-pointer"
-            title="Refresh order statuses"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
-            <span>Live Sync</span>
+      </div>
+      {stage >= 0 && (
+        <ol aria-label="Delivery progress" className="statusLine">
+          {stages.map((s, i) => (
+            <li
+              key={s}
+              className={i <= stage ? 'reached' : ''}
+              aria-current={i === stage ? 'step' : undefined}
+            >
+              {s.replace('_', ' ')}
+            </li>
+          ))}
+        </ol>
+      )}
+      {o.deliveryDays && stage >= 0 && !delivered && (
+        <p>
+          Estimated delivery by {date(new Date(o.createdAt).getTime() + o.deliveryDays * 86400000)}
+        </p>
+      )}
+      {refund && (
+        <p role="status" className="feeNotice">
+          Refund {refund}.{' '}
+          {refund === 'approved' && o.paymentMethod !== 'Razorpay'
+            ? 'Confirm only after the grower has returned your money.'
+            : o.refund.reason}
+        </p>
+      )}
+      <OnlinePayment buyer order={o} refresh={refresh} />
+      <Dispute order={o} refresh={refresh} />
+      <details>
+        <summary>Delivery details and tracking history</summary>
+        {o.origin?.district && (
+          <p>
+            Origin · {o.origin.district}, {o.origin.state} · {o.origin.farmingType}
+            {o.origin.harvestDate && ' · Harvested ' + date(o.origin.harvestDate)}
+          </p>
+        )}
+        {o.gatewayPayment && <p>Razorpay reference · {o.gatewayPayment}</p>}
+        <AddressText address={o.deliveryAddress} />
+        {o.farmerId?.phone && (
+          <a className="textAction" href={'tel:' + o.farmerId.phone}>
+            Call grower · {o.farmerId.phone}
+          </a>
+        )}
+        {o.timeline?.map((event, i) => (
+          <p className="line" key={i}>
+            <b>
+              {new Date(event.timestamp).toLocaleString('en-IN')} · {event.updatedBy}
+            </b>
+            <br />
+            {event.note}
+          </p>
+        ))}
+      </details>
+      {delivered &&
+        (o.review?.rating ? (
+          <p>Reviewed · {o.review.rating}/5</p>
+        ) : (
+          <Review order={o} refresh={refresh} />
+        ))}
+      <div className="line row wrap">
+        {listing &&
+          !listing.archived &&
+          !listing.hidden &&
+          !listing.paused &&
+          !(new Date(listing.availableFrom) > new Date()) &&
+          listing.status === 'available' && (
+            <button className="chip" disabled={busy} onClick={() => add(listing, o.quantityKg)}>
+              Buy again
+            </button>
+          )}
+        <button className="chip" onClick={() => receipt(o)}>
+          <Download size={16} />
+          Download record
+        </button>
+        {stage >= 0 &&
+          stage < 2 &&
+          (o.paymentStatus !== 'paid' || o.paymentMethod === 'Razorpay') && (
+            <button className="textAction" onClick={() => set('cancel')}>
+              Cancel order
+            </button>
+          )}
+        {delivered && o.paymentStatus === 'paid' && !refund && (
+          <button className="textAction" onClick={() => set('request')}>
+            Request refund
           </button>
-
-          <Link to="/listings" className="btn-mandi-primary min-h-[40px] text-xs py-2 px-5 font-bold shadow-hard-sm">
-            <span>Browse More Produce</span>
-            <ArrowRight className="w-4 h-4 text-[#2A1F16]" />
-          </Link>
-        </div>
+        )}
+        {refund === 'approved' && o.paymentMethod !== 'Razorpay' && (
+          <button className="action" onClick={() => set('received')}>
+            Confirm refund
+          </button>
+        )}
       </div>
-
-      {/* STATS TILES */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-[#FDFBF7] border-3 border-[#2A1F16] rounded-md p-5 space-y-1 shadow-hard">
-          <div className="flex items-center justify-between text-[#7A6652] text-xs font-bold font-mono">
-            <span>Total Purchases</span>
-            <Package className="w-5 h-5 text-[#3E6B2E]" />
-          </div>
-          <p className="text-3xl font-display font-black text-[#2A1F16]">{orders.length}</p>
-          <p className="text-xs text-[#7A6652]">Orders placed across India</p>
-        </div>
-
-        <div className="bg-[#FDFBF7] border-3 border-[#2A1F16] rounded-md p-5 space-y-1 shadow-hard">
-          <div className="flex items-center justify-between text-[#7A6652] text-xs font-bold font-mono">
-            <span>Active Deliveries</span>
-            <Truck className="w-5 h-5 text-[#E9A319]" />
-          </div>
-          <p className="text-3xl font-display font-black text-[#2A1F16]">
-            {activeOrders.length}
-          </p>
-          <p className="text-xs text-[#7A6652]">In preparation or transit</p>
-        </div>
-
-        <div className="bg-[#FDFBF7] border-3 border-[#2A1F16] rounded-md p-5 space-y-1 shadow-hard">
-          <div className="flex items-center justify-between text-[#7A6652] text-xs font-bold font-mono">
-            <span>Delivered Farm-Fresh</span>
-            <CheckCircle2 className="w-5 h-5 text-[#3E6B2E]" />
-          </div>
-          <p className="text-3xl font-display font-black text-[#3E6B2E]">{deliveredOrders.length}</p>
-          <p className="text-xs text-[#7A6652]">Directly to doorstep</p>
-        </div>
-
-        <div className="bg-[#FDFBF7] border-3 border-[#2A1F16] rounded-md p-5 space-y-1 shadow-hard">
-          <div className="flex items-center justify-between text-[#7A6652] text-xs font-bold font-mono">
-            <span>Total Spend</span>
-            <CreditCard className="w-5 h-5 text-[#B87B08]" />
-          </div>
-          <p className="text-3xl font-display font-black text-[#2A1F16]">
-            ₹{totalSpent.toLocaleString('en-IN')}
-          </p>
-          <p className="text-xs text-[#3E6B2E] font-bold">Saved ~25% vs supermarket middlemen</p>
-        </div>
+      {action && (
+        <Dialog
+          title={title[action]}
+          close={() => {
+            if (!pending) set('');
+          }}
+        >
+          <form onSubmit={submit} className="stack">
+            <b>
+              {crop} · {rupees(o.totalAmount)}
+            </b>
+            {action === 'request' ? (
+              <label>
+                Reason for the grower
+                <textarea className="field" name="reason" minLength={3} maxLength={500} required />
+              </label>
+            ) : (
+              <p>
+                {action === 'cancel'
+                  ? (o.paymentMethod === 'Razorpay'
+                      ? 'Any captured payment will be submitted for a full refund. '
+                      : '') + 'This item will be returned to stock. Other orders stay unchanged.'
+                  : 'Only confirm if you have received the full amount directly from the grower.'}
+              </p>
+            )}
+            {action !== 'cancel' && (
+              <p>
+                {o.paymentMethod === 'Razorpay'
+                  ? 'Approved refunds go to the original payment method.'
+                  : 'KisanSetu records the request. Money is returned directly by the grower.'}
+              </p>
+            )}
+            {error && <p role="alert">{error}</p>}
+            <button className="action" disabled={pending}>
+              {action === 'request'
+                ? 'Send request'
+                : action === 'cancel'
+                  ? 'Yes, cancel order'
+                  : 'I received my refund'}
+            </button>
+          </form>
+        </Dialog>
+      )}
+    </article>
+  );
+}
+export default function BuyerDashboard() {
+  const [status, filter] = useState('all'),
+    [page, go] = useState(1),
+    [data, set] = useState(null),
+    [error, warn] = useState(''),
+    [tick, reload] = useState(0);
+  function refresh() {
+    reload((n) => n + 1);
+  }
+  useEffect(() => {
+    let active = true;
+    ordersApi
+      .getMyOrders({ status, page, limit: 10 })
+      .then((r) => {
+        if (active) {
+          set(r.data);
+          warn('');
+        }
+      })
+      .catch(() => {
+        if (active) warn('Could not refresh your orders.');
+      });
+    return () => {
+      active = false;
+    };
+  }, [status, page, tick]);
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (!document.hidden) refresh();
+    }, 30000);
+    return () => clearInterval(timer);
+  }, []);
+  const summary = data?.summary || {};
+  return (
+    <div className="shell shopping history">
+      <div className="row between">
+        <h1>My orders</h1>
+        <button className="chip" onClick={refresh}>
+          <RefreshCw size={16} />
+          Refresh
+        </button>
       </div>
-
-      {/* FILTER PILLS */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-1">
-        {['all', 'pending', 'confirmed', 'in_transit', 'delivered', 'cancelled'].map((st) => (
+      <div className="row wrap heading">
+        <Link className="chip" to="/basket">
+          <ShoppingBasket size={16} />
+          Basket
+        </Link>
+        <Link className="chip" to="/wishlist">
+          <Heart size={16} />
+          Wishlist
+        </Link>
+        <Link className="chip" to="/addresses">
+          <MapPin size={16} />
+          Addresses
+        </Link>
+      </div>
+      {data && (
+        <div className="metrics">
+          {[
+            ['Purchases', summary.purchases || 0],
+            ['Active orders', summary.active || 0],
+            ['Delivered', summary.delivered || 0],
+            ['Net paid', rupees(summary.spent || 0)],
+          ].map(([name, value]) => (
+            <div key={name}>
+              <small>{name}</small>
+              <strong>{value}</strong>
+            </div>
+          ))}
+        </div>
+      )}
+      <div className="row tabs">
+        {['all', ...stages, 'cancelled'].map((s) => (
           <button
-            key={st}
-            onClick={() => setFilterStatus(st)}
-            className={`min-h-[38px] px-4 py-1.5 rounded text-xs font-bold capitalize whitespace-nowrap transition-all border-2 cursor-pointer ${filterStatus === st
-                ? 'bg-[#2A1F16] text-[#FDFBF7] border-[#2A1F16] shadow-hard-sm'
-                : 'bg-[#FDFBF7] text-[#2A1F16] border-[#2A1F16]/30 hover:bg-[#F6EEDC]'
-              }`}
+            key={s}
+            aria-pressed={s === status}
+            className="chip"
+            onClick={() => {
+              filter(s);
+              go(1);
+              set(null);
+              refresh();
+            }}
           >
-            {st.replace('_', ' ')}
+            {s.replace('_', ' ')}
           </button>
         ))}
       </div>
-
-      {/* ORDERS LIST & PROGRESS TIMELINE */}
-      {loading ? (
-        <div className="min-h-[400px] flex flex-col items-center justify-center gap-3">
-          <Loader2 className="w-8 h-8 text-[#2A1F16] animate-spin" />
-          <p className="text-sm font-bold text-[#2A1F16]">Retrieving your order tracking timelines...</p>
+      {error ? (
+        <p role="alert">{error}</p>
+      ) : !data ? (
+        <div className="skeleton" role="status">
+          Loading orders…
         </div>
-      ) : orders.length === 0 ? (
-        <div className="bg-[#FDFBF7] border-3 border-[#2A1F16] p-12 text-center max-w-md mx-auto space-y-4 rounded-md shadow-hard">
-          <ShoppingBag className="w-12 h-12 text-[#7A6652] mx-auto" />
-          <h3 className="font-display text-xl font-bold text-[#2A1F16]">No Orders Found</h3>
-          <p className="text-sm text-[#4E3C2D]">
-            You haven't placed any farm-direct orders matching this status filter yet.
-          </p>
-          <Link to="/listings" className="btn-mandi-primary text-sm py-2 px-5 inline-flex">
-            Start Shopping Farm Direct
+      ) : !data.orders.length ? (
+        <div className="notice">
+          No matching orders.{' '}
+          <Link className="more" to="/listings">
+            Explore produce →
           </Link>
         </div>
       ) : (
-        <div className="space-y-6">
-          {orders.map((order) => {
-            const stepIdx = getStepIndex(order.status);
-            const isCancelled = order.status === 'cancelled';
-            const listing = order.listingId;
-            const farmer = order.farmerId;
-
-            return (
-              <div
-                key={order._id}
-                className="bg-[#FDFBF7] border-3 border-[#2A1F16] p-6 space-y-6 rounded-md shadow-hard"
-              >
-                {/* Top Row */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b-2 border-[#2A1F16]/15">
-                  <div className="flex items-start gap-4">
-                    <img
-                      src={
-                        listing?.images?.[0] ||
-                        'https://images.unsplash.com/photo-1597362925123-77861d3fbac7?w=300&auto=format&fit=crop&q=80'
-                      }
-                      alt={listing?.crop || 'Produce'}
-                      className="w-16 h-16 rounded-md object-cover border-2 border-[#2A1F16] bg-[#EFE2CC] shrink-0 shadow-hard-sm"
-                    />
-                    <div>
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <h3 className="font-display font-bold text-xl text-[#2A1F16]">
-                          {listing?.crop || 'Farm Produce'}
-                        </h3>
-                        <StatusBadge type="order" status={order.status} />
-                        <StatusBadge type="payment" status={order.paymentStatus} />
-                      </div>
-                      <p className="text-sm text-[#3E6B2E] font-bold">
-                        {listing?.variety || 'Direct Harvest'}
-                      </p>
-                      <p className="text-xs text-[#4E3C2D] mt-1 font-medium">
-                        Seller: <strong className="text-[#2A1F16]">{farmer?.name || 'Verified Farmer'}</strong> (📞 {farmer?.phone})
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="text-left sm:text-right">
-                    <p className="font-display text-3xl font-black text-[#2A1F16]">
-                      ₹{order.totalAmount}
-                    </p>
-                    <p className="text-sm text-[#4E3C2D] font-mono font-bold">
-                      {order.quantityKg} kg @ ₹{order.agreedPrice}/kg
-                    </p>
-                    <p className="text-xs text-[#7A6652] mt-0.5 font-mono">
-                      Mode: {order.paymentMethod}
-                    </p>
-                  </div>
-                </div>
-
-                {/* REAL-TIME VISUAL STEPPER TIMELINE */}
-                {!isCancelled ? (
-                  <div className="py-2">
-                    <div className="grid grid-cols-4 gap-2 relative">
-                      {/* Connecting Line */}
-                      <div className="absolute top-4 left-6 right-6 h-1.5 bg-[#EADDC3] -z-0 rounded-full">
-                        <div
-                          className="h-full bg-[#3E6B2E] transition-all duration-500 rounded-full"
-                          style={{
-                            width: `${(Math.max(0, stepIdx) / 3) * 100}%`,
-                          }}
-                        />
-                      </div>
-
-                      {/* Step 1: Placed */}
-                      <div className="flex flex-col items-center text-center relative z-10 space-y-1.5">
-                        <div
-                          className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold border-2 border-[#2A1F16] transition-all ${stepIdx >= 0
-                              ? 'bg-[#3E6B2E] text-[#FDFBF7] shadow-hard-sm'
-                              : 'bg-[#FDFBF7] text-[#7A6652]'
-                            }`}
-                        >
-                          ✓
-                        </div>
-                        <span className="text-xs font-bold text-[#2A1F16]">Order Placed</span>
-                        <span className="text-[11px] text-[#7A6652] font-mono">Buyer Direct</span>
-                      </div>
-
-                      {/* Step 2: Confirmed */}
-                      <div className="flex flex-col items-center text-center relative z-10 space-y-1.5">
-                        <div
-                          className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold border-2 border-[#2A1F16] transition-all ${stepIdx >= 1
-                              ? 'bg-[#3E6B2E] text-[#FDFBF7] shadow-hard-sm'
-                              : 'bg-[#FDFBF7] text-[#7A6652]'
-                            }`}
-                        >
-                          {stepIdx >= 1 ? '✓' : '2'}
-                        </div>
-                        <span
-                          className={`text-xs font-bold ${stepIdx >= 1 ? 'text-[#2A1F16]' : 'text-[#7A6652]'
-                            }`}
-                        >
-                          Confirmed
-                        </span>
-                        <span className="text-[11px] text-[#7A6652] font-mono">Packed at Farm</span>
-                      </div>
-
-                      {/* Step 3: In Transit */}
-                      <div className="flex flex-col items-center text-center relative z-10 space-y-1.5">
-                        <div
-                          className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold border-2 border-[#2A1F16] transition-all ${stepIdx >= 2
-                              ? 'bg-[#E9A319] text-[#2A1F16] shadow-hard-sm'
-                              : 'bg-[#FDFBF7] text-[#7A6652]'
-                            }`}
-                        >
-                          {stepIdx >= 2 ? '🚛' : '3'}
-                        </div>
-                        <span
-                          className={`text-xs font-bold ${stepIdx >= 2 ? 'text-[#B87B08]' : 'text-[#7A6652]'
-                            }`}
-                        >
-                          In Transit
-                        </span>
-                        <span className="text-[11px] text-[#7A6652] font-mono">Direct Logistics</span>
-                      </div>
-
-                      {/* Step 4: Delivered */}
-                      <div className="flex flex-col items-center text-center relative z-10 space-y-1.5">
-                        <div
-                          className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold border-2 border-[#2A1F16] transition-all ${stepIdx >= 3
-                              ? 'bg-[#3E6B2E] text-[#FDFBF7] shadow-hard-sm'
-                              : 'bg-[#FDFBF7] text-[#7A6652]'
-                            }`}
-                        >
-                          {stepIdx >= 3 ? '✓' : '4'}
-                        </div>
-                        <span
-                          className={`text-xs font-bold ${stepIdx >= 3 ? 'text-[#3E6B2E]' : 'text-[#7A6652]'
-                            }`}
-                        >
-                          Delivered
-                        </span>
-                        <span className="text-[11px] text-[#7A6652] font-mono">Doorstep Received</span>
-                      </div>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="p-3.5 rounded bg-[#F9E7E4] border-2 border-[#C23B22] text-[#C23B22] text-xs font-bold">
-                    This order was cancelled.
-                  </div>
-                )}
-
-                {/* Timeline Log Events */}
-                <div className="p-4 rounded bg-[#F6EEDC] border-2 border-[#2A1F16] space-y-2">
-                  <p className="text-xs font-bold uppercase tracking-wider text-[#2A1F16] font-mono">
-                    Live Tracking Updates & Dispatch Notes
-                  </p>
-                  <div className="space-y-1.5">
-                    {order.timeline?.map((event, idx) => (
-                      <div
-                        key={idx}
-                        className="flex items-start justify-between text-xs text-[#2A1F16] pt-1.5 border-t border-[#2A1F16]/15 first:border-0 font-medium"
-                      >
-                        <div className="flex items-center gap-2">
-                          <span className="w-2 h-2 rounded-full bg-[#3E6B2E]" />
-                          <span>{event.note}</span>
-                        </div>
-                        <span className="text-xs text-[#7A6652] font-mono shrink-0">
-                          {new Date(event.timestamp).toLocaleTimeString('en-IN', {
-                            hour: '2-digit',
-                            minute: '2-digit',
-                          })}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Delivery Address & Actions */}
-                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs text-[#4E3C2D] pt-3 border-t-2 border-[#2A1F16]/15">
-                  <div className="flex items-center gap-1.5">
-                    <MapPin className="w-4 h-4 text-[#C23B22] shrink-0" />
-                    <span className="font-medium">
-                      Delivery: {order.deliveryAddress?.street},{' '}
-                      {order.deliveryAddress?.district}, {order.deliveryAddress?.state} -{' '}
-                      {order.deliveryAddress?.pincode}
-                    </span>
-                  </div>
-
-                  {listing && (
-                    <Link
-                      to={`/listings/${listing._id}`}
-                      className="btn-mandi-secondary min-h-[38px] h-9 text-xs px-4 font-bold"
-                    >
-                      <span>Re-Order from Farmer</span>
-                    </Link>
-                  )}
-                </div>
-              </div>
-            );
-          })}
+        data.orders.map((o) => <Purchase key={o._id} order={o} refresh={refresh} />)
+      )}
+      {data?.totalPages > 1 && (
+        <div className="row pages">
+          <button disabled={page === 1} onClick={() => go(page - 1)}>
+            Previous
+          </button>
+          {page} / {data.totalPages}
+          <button disabled={page === data.totalPages} onClick={() => go(page + 1)}>
+            Next
+          </button>
         </div>
       )}
     </div>
+  );
+}
+function Review({ order, refresh }) {
+  const [error, set] = useState('');
+  return (
+    <details>
+      <summary className="cursor-pointer font-bold">Review this purchase</summary>
+      <form
+        className="space-y-3"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          const form = new FormData(e.currentTarget);
+          try {
+            await ordersApi.review(order._id, {
+              rating: Number(form.get('rating')),
+              comment: form.get('comment'),
+            });
+            refresh();
+          } catch (err) {
+            set(err.response?.data?.message || 'Could not save review.');
+          }
+        }}
+      >
+        <label>
+          Rating
+          <select className="field" name="rating">
+            {[5, 4, 3, 2, 1].map((n) => (
+              <option key={n} value={n}>
+                {n} / 5
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Public review (omit contact details)
+          <textarea className="field" name="comment" required maxLength={500} />
+        </label>
+        {error && <p role="alert">{error}</p>}
+        <button className="action">Publish review</button>
+      </form>
+    </details>
   );
 }
