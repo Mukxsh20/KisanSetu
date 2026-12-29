@@ -25,6 +25,19 @@ import { useLanguage } from '../context/LanguageContext';
 import { useWords } from './Market';
 export default function RateBoard({ listings }) {
   const [prices, setPrices] = useState(null);
+  const [market, setMarket] = useState(null);
+  const [expanded, expand] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    trendsApi
+      .board(undefined, controller.signal)
+      .then(({ data }) => setMarket(data.rows))
+      .catch(() => {
+        if (!controller.signal.aborted) setMarket([]);
+      });
+    return () => controller.abort();
+  }, []);
+  const latest = market?.[0];
   const ids = listings
     .filter((l) => l.districtBenchmarkPrice > 0)
     .slice(0, 5)
@@ -56,32 +69,86 @@ export default function RateBoard({ listings }) {
           'AGMARKNET ਦੇ ਜ਼ਿਲ੍ਹਾ ਔਸਤ ਭਾਅ ਪ੍ਰਤੀ ਕਿਲੋ। ਹੋਰ ਭਾਅ ਅਨੁਮਾਨ ਹਨ।',
         )}
       </p>
-      <table>
-        <thead>
-          <tr>
-            <th>{t.cropHeader}</th>
-            <th>{t.mandiPriceHeader}</th>
-            <th>{t.kisanPriceHeader}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {listings
-            .filter((l) => l.districtBenchmarkPrice > 0)
-            .slice(0, 5)
-            .map((l) => (
-              <tr key={l._id}>
-                <td>
-                  {l.crop}
-                  <small>{l.location.district}</small>
-                </td>
-                <Quote listing={l} prices={prices} />
-                <td>₹{l.pricePerKg}/kg</td>
+      {latest && (
+        <div className="marketReport">
+          <div className="row between wrap">
+            <h3>
+              {latest.district}, {latest.state}
+            </h3>
+            <small>
+              <a
+                className="more"
+                href="https://data.gov.in/apis/9ef84268-d588-465a-a308-a864a43d0070"
+              >
+                AGMARKNET
+              </a>{' '}
+              ·{' '}
+              {new Date(latest.date).toLocaleDateString('en-IN', {
+                dateStyle: 'medium',
+                timeZone: 'Asia/Kolkata',
+              })}
+              {latest.stale ? ' · Stale' : ''}
+            </small>
+          </div>
+          <table aria-label="Pune mandi prices">
+            <thead>
+              <tr>
+                <th>{w('Crop', 'फसल', 'ਫ਼ਸਲ')}</th>
+                <th>{w('Average', 'औसत', 'ਔਸਤ')} / kg</th>
+                <th>{w('Range', 'सीमा', 'ਰੇਂਜ')} / kg</th>
               </tr>
-            ))}
-        </tbody>
-      </table>
-      {!listings.some((l) => l.districtBenchmarkPrice > 0) && (
-        <p>No benchmarks available for these listings.</p>
+            </thead>
+            <tbody>
+              {market.slice(0, expanded ? market.length : 5).map((r) => (
+                <tr key={r.crop}>
+                  <td>{r.crop}</td>
+                  <td>
+                    <b>₹{r.price.toFixed(2)}</b>
+                  </td>
+                  <td>
+                    ₹{r.min}–{r.max}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {market.length > 5 && (
+            <button className="chip" aria-expanded={expanded} onClick={() => expand(!expanded)}>
+              {expanded
+                ? w('Show less', 'कम दिखाएं', 'ਘੱਟ ਦਿਖਾਓ')
+                : w('Show all crops', 'सभी फसलें', 'ਸਾਰੀਆਂ ਫ਼ਸਲਾਂ') + ' (' + market.length + ')'}
+            </button>
+          )}
+        </div>
+      )}
+      {ids && (
+        <table>
+          <thead>
+            <tr>
+              <th>{t.cropHeader}</th>
+              <th>{t.mandiPriceHeader}</th>
+              <th>{t.kisanPriceHeader}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {listings
+              .filter((l) => l.districtBenchmarkPrice > 0)
+              .slice(0, 5)
+              .map((l) => (
+                <tr key={l._id}>
+                  <td>
+                    {l.crop}
+                    <small>{l.location.district}</small>
+                  </td>
+                  <Quote listing={l} prices={prices} />
+                  <td>₹{l.pricePerKg}/kg</td>
+                </tr>
+              ))}
+          </tbody>
+        </table>
+      )}
+      {!ids && !latest && (
+        <p role="status">{market ? 'No official rates available yet.' : 'Loading mandi prices…'}</p>
       )}
     </section>
   );

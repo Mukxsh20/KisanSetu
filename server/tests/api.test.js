@@ -629,6 +629,12 @@ test('District feed converts quintals, deduplicates imports and separates stale 
   const result = await (await request(path + state)).json();
   assert.equal(result.trends.length, 1);
   assert.equal(result.mandi.observations, 2);
+  const publicReport = await (await request('price-trends/board')).json();
+  const price = publicReport.rows.find((r) => r.crop === commodity);
+  assert.equal(price.price, 17);
+  assert.equal(price.min, 12);
+  assert.equal(price.max, 25);
+  assert.equal(price.modalPrices, undefined);
   assert.equal(result.benchmarkPrice, 17);
   assert.equal(result.trends[0].minPrice, 12);
   assert.equal((await (await request(path + 'Punjab')).json()).mandi, null);

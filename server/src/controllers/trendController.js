@@ -177,6 +177,30 @@ const getCropsAndDistricts = async (req, res) => {
 
 async function board(req, res, next) {
   try {
+    if (req.query.ids === undefined) {
+      const filter = {
+        source: 'mandi_api',
+        state: 'Maharashtra',
+        district: 'Pune',
+        marketKey: { $exists: true },
+      };
+      const latest = await PriceHistory.findOne(filter).sort({ date: -1 }).select('date').lean();
+      if (!latest) return res.json({ rows: [] });
+      const rows = await PriceHistory.find({ ...filter, date: latest.date })
+        .sort({ observations: -1, crop: 1 })
+        .limit(200)
+        .lean();
+      return res.json({
+        rows: rows.map((row) => ({
+          crop: row.crop,
+          state: row.state,
+          district: row.district,
+          min: row.minPrice,
+          max: row.maxPrice,
+          ...describe(row),
+        })),
+      });
+    }
     const ids = String(req.query.ids || '').split(',');
     if (ids.length > 5 || ids.some((id) => !/^[a-f0-9]{24}$/.test(id))) return res.sendStatus(400);
     const docs = await Listing.find({ _id: { $in: ids }, ...(await visible()) })

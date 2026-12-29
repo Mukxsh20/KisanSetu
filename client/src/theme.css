@@ -1206,3 +1206,6 @@ input[type='checkbox'] {
 #main-content button.bg-soil.text-chalk > span {
   color: white !important;
 }
+.marketReport { overflow-wrap:anywhere; margin-block:20px; }
+.marketReport .chip { margin-top:16px; }
+.marketReport td:first-child {max-width: 32vw;}

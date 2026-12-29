@@ -38,6 +38,7 @@ const PriceHistorySchema = new mongoose.Schema(
     feedKey: { type: String, unique: true, sparse: true },
     fetchedAt: Date,
     observations: Number,
+    modalPrices: { type: [Number], default: undefined, select: false },
     source: {
       type: String,
       enum: ['manual', 'computed', 'mandi_api'],

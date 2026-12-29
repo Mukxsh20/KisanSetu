@@ -126,10 +126,15 @@ route('get', '/price-trends', 'District price history and freshness', {
   ...open,
   query: ['crop', 'district', 'state', 'months'],
 });
-route('get', '/price-trends/board', 'District prices for up to five comma-separated listing IDs', {
-  ...open,
-  query: ['ids'],
-});
+route(
+  'get',
+  '/price-trends/board',
+  'Latest Pune rates, or district prices for up to five comma-separated listing IDs',
+  {
+    ...open,
+    query: ['ids'],
+  },
+);
 route('get', '/crops-districts/meta', 'Marketplace filters', open);
 route('get', '/shopping', 'Buyer basket, wishlist and addresses');
 route('put', '/shopping', 'Replace selected lists at current revision', {

@@ -22,15 +22,26 @@ function aggregate(records, state, district) {
     if (!(0 < min && min <= modal && modal <= max && Number.isFinite(max))) continue;
     const crop = row.commodity.trim();
     const key = crop.toLowerCase() + iso;
-    const g = groups.get(key) || { crop, date, state, district, min, max, sum: 0, count: 0 };
+    const g = groups.get(key) || {
+      crop,
+      date,
+      state,
+      district,
+      min,
+      max,
+      sum: 0,
+      count: 0,
+      modalPrices: [],
+    };
     g.min = Math.min(g.min, min);
     g.max = Math.max(g.max, max);
+    g.modalPrices.push(modal);
     g.sum += modal;
     g.count++;
     groups.set(key, g);
   }
   // AGMARKNET quotes rupees per quintal. Average modal prices before converting to kg.
-  return [...groups.values()].map(({ crop, date, min, max, sum, count }) => ({
+  return [...groups.values()].map(({ crop, date, min, max, sum, count, modalPrices }) => ({
     crop,
     date,
     state,
@@ -40,6 +51,7 @@ function aggregate(records, state, district) {
     maxPrice: max / 100,
     avgPrice: Math.round(sum / count) / 100,
     observations: count,
+    modalPrices,
     fetchedAt: new Date(),
     source: 'mandi_api',
   }));
@@ -52,16 +64,20 @@ async function sync(state, district, key, request = fetch) {
   do {
     const url = new URL('https://api.data.gov.in/resource/' + resource);
     url.search = new URLSearchParams({
-      'api-key': key,
+      'api-key': key.trim(),
       format: 'json',
-      'filters[state]': state,
+      'filters[state.keyword]': state,
       'filters[district]': district,
       limit: 500,
       offset: records.length,
     });
     const res = await request(url, { signal: AbortSignal.timeout(15000), redirect: 'error' });
-    if (!res.ok) throw Error('Mandi service unavailable');
+    if (!res.ok) throw Error('Mandi HTTP ' + res.status);
+    if (res.headers.get('content-type')?.includes('text/html'))
+      throw Error('Mandi non-JSON response');
     const data = await res.json();
+    if (!data.records?.length)
+      throw Error('Mandi empty response ' + (Number(data.status_code) || Number(data.total) || 0));
     if (total === undefined) total = Number(data.total);
     if (
       !Number.isSafeInteger(total) ||
