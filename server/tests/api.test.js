@@ -602,6 +602,7 @@ test('District feed converts quintals, deduplicates imports and separates stale 
     district = 'Pune',
     commodity = 'FixtureCrop';
   const row = {
+    market: 'Fixture market',
     commodity,
     state,
     district,
@@ -632,6 +633,20 @@ test('District feed converts quintals, deduplicates imports and separates stale 
   const publicReport = await (await request('price-trends/board')).json();
   const price = publicReport.rows.find((r) => r.crop === commodity);
   assert.equal(price.price, 17);
+  assert.deepEqual(price.markets, ['Fixture market']);
+  assert.ok(
+    (await (await request('price-trends/centres')).json()).some(
+      (c) => c.district === 'Pune' && c.markets.includes('Fixture market'),
+    ),
+  );
+  assert.equal((await request('price-trends/board?city=Unknown')).status, 400);
+  assert.deepEqual((await (await request('price-trends/board?city=Delhi')).json()).rows, []);
+  assert.equal(
+    (await (await request('price-trends/board?city=Pimpri-Chinchwad')).json()).rows.find(
+      (r) => r.crop === commodity,
+    ).price,
+    17,
+  );
   assert.equal(price.min, 12);
   assert.equal(price.max, 25);
   assert.equal(price.modalPrices, undefined);

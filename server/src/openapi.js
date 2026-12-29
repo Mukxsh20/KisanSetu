@@ -129,12 +129,13 @@ route('get', '/price-trends', 'District price history and freshness', {
 route(
   'get',
   '/price-trends/board',
-  'Latest Pune rates, or district prices for up to five comma-separated listing IDs',
+  'Latest city district rates (default Pune), or district prices for up to five comma-separated listing IDs',
   {
     ...open,
-    query: ['ids'],
+    query: ['ids', 'city'],
   },
 );
+route('get', '/price-trends/centres', 'Recent reporting mandis by district', open);
 route('get', '/crops-districts/meta', 'Marketplace filters', open);
 route('get', '/shopping', 'Buyer basket, wishlist and addresses');
 route('put', '/shopping', 'Replace selected lists at current revision', {

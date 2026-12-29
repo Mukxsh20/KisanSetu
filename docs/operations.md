@@ -26,7 +26,7 @@ GitHub Actions runs these checks on pushes and pull requests. Enable required ch
 
 ## Market reports
 
-Set `DATA_GOV_IN_API_KEY` on a trusted server job. The source is the [Government of India daily mandi feed](https://data.gov.in/apis/9ef84268-d588-465a-a308-a864a43d0070). Run one district or all currently visible selling districts plus Pune, the homepage reference market.
+Set `DATA_GOV_IN_API_KEY` on a trusted server job. The source is the [Government of India daily mandi feed](https://data.gov.in/apis/9ef84268-d588-465a-a308-a864a43d0070). Run one district or all currently visible selling districts plus all unique state and district pairs in `client/src/cities.json`. Points are approximate [longitude, latitude] city centres. District rates include named reporting markets, and several cities may share a district. No coverage or fulfilment is implied by a city entry.
 
 ```sh
 npm run sync:mandi --prefix server -- Maharashtra Pune
@@ -59,7 +59,7 @@ During a rollback, pause new purchases, retain existing payment references, pres
 
 The production URL is [kisan-setu-one-tawny.vercel.app](https://kisan-setu-one-tawny.vercel.app). The project runs from the repository root. The Vercel build forces a same-origin API. The production database is `kisan_setu_prod`, separate from the original demo database. Never seed this production database.
 
-Vercel schedules `GET /api/jobs/mandi` daily at 13:30 UTC (19:00 IST, subject to scheduler precision). The handler verifies the Vercel cron bearer secret and skips imports while the data.gov.in key is missing. Once the key is configured and the app redeployed, Pune and districts with available listings are queried. Check job logs for failures. For larger imports, use the CLI on a worker outside the function time limit.
+Vercel schedules `GET /api/jobs/mandi` daily at 13:30 UTC (19:00 IST, subject to scheduler precision). The handler verifies the Vercel cron bearer secret and skips imports while the data.gov.in key is missing. Once the key is configured and the app redeployed, City directory districts and districts with available listings are queried. Check job logs for failures. For larger imports, use the CLI on a worker outside the function time limit.
 
 The payment recovery handler is available at `GET /api/jobs/payments`. It checks the same bearer secret. A five-minute payment recovery schedule is **not** active on Hobby. Before live commercial use, choose an eligible hosting plan, set up the recovery worker and merchant settlement process, and verify staging callbacks. Use the production webhook URL `https://kisan-setu-one-tawny.vercel.app/api/payments/webhook` only for the production merchant account.
 

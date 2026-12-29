@@ -4,6 +4,8 @@ import { Search, X, MapPin, LocateFixed, ArrowRight, ShoppingBasket, Trash2 } fr
 import { listingsApi, trendsApi } from '../api/client';
 import { useLanguage } from '../context/LanguageContext';
 import { useShopping } from '../context/useShopping';
+import cities from '../cities.json';
+import { CityPicker, nearby } from './MandiFinder';
 import { useAuth } from '../context/AuthContext';
 
 export const categories = [
@@ -69,13 +71,21 @@ export function MarketProvider({ children }) {
   const { user } = useAuth(),
     w = useWords();
   const [district, setDistrict] = useState(() => read('ksDistrict', ''));
-  const [coords, setCoords] = useState(null);
+  const [city, setCity] = useState(
+    () => cities.find((c) => c.name === read('ksCity', ''))?.name || '',
+  );
+  const [coords, setCoords] = useState(() => cities.find((c) => c.name === city)?.point || null);
+  function pickCity(name) {
+    choose('', cities.find((c) => c.name === name)?.point || null, name);
+  }
   const [panel, show] = useState('');
   const [problem, setProblem] = useState('');
   const [areas, setAreas] = useState([]);
   const shopping = useShopping(show);
   const { cart, remove } = shopping;
-  function choose(area, point = null) {
+  function choose(area, point = null, name = '') {
+    localStorage.setItem('ksCity', JSON.stringify(name));
+    setCity(name);
     localStorage.setItem('ksDistrict', JSON.stringify(area));
     setDistrict(area);
     setCoords(point);
@@ -88,15 +98,20 @@ export function MarketProvider({ children }) {
       .then((r) => setAreas(r.data.districts || []))
       .catch(() => {});
   }, []);
-  const place = coords
-    ? w('Near me', 'मेरे पास', 'ਮੇਰੇ ਨੇੜੇ')
-    : district || w('All India', 'पूरा भारत', 'ਸਾਰਾ ਭਾਰਤ');
+  const place =
+    city ||
+    (coords
+      ? w('Near me', 'मेरे पास', 'ਮੇਰੇ ਨੇੜੇ')
+      : district || w('All India', 'पूरा भारत', 'ਸਾਰਾ ਭਾਰਤ'));
   return (
     <Context.Provider
       value={{
         show,
         ...shopping,
         place,
+        city,
+        pickCity,
+        nearest: coords ? nearby(coords)[0].name : undefined,
         choose,
         coords,
         district,
@@ -119,7 +134,8 @@ export function MarketProvider({ children }) {
       )}
       {panel === 'location' && (
         <Dialog title={w('Choose location', 'स्थान चुनें', 'ਸਥਾਨ ਚੁਣੋ')} close={() => show('')}>
-          <p>Browse by district or find farms within 100 km. GPS is used for this visit only.</p>
+          <CityPicker city={city} pick={pickCity} />
+          <p>Browse by city, district or GPS. GPS is used for this visit only.</p>
           <button
             className="action"
             onClick={() => {

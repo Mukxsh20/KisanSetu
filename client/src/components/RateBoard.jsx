@@ -22,21 +22,35 @@ function Quote({ listing, prices }) {
   );
 }
 import { useLanguage } from '../context/LanguageContext';
-import { useWords } from './Market';
-export default function RateBoard({ listings }) {
+import cities from '../cities.json';
+import { useMarket, useWords } from './Market';
+export default function RateBoard({ listings, centre }) {
+  const { nearest, district } = useMarket();
+  const city =
+    centre ||
+    nearest ||
+    (district ? cities.find((c) => c.name.toLowerCase() === district.toLowerCase())?.name : 'Pune');
   const [prices, setPrices] = useState(null);
   const [market, setMarket] = useState(null);
   const [expanded, expand] = useState(false);
   useEffect(() => {
+    setMarket(null);
+    expand(false);
+    if (!city) {
+      setMarket([]);
+      return;
+    }
     const controller = new AbortController();
     trendsApi
-      .board(undefined, controller.signal)
-      .then(({ data }) => setMarket(data.rows))
+      .board(undefined, controller.signal, city)
+      .then(({ data }) => {
+        if (!controller.signal.aborted) setMarket(data.rows);
+      })
       .catch(() => {
         if (!controller.signal.aborted) setMarket([]);
       });
     return () => controller.abort();
-  }, []);
+  }, [city]);
   const latest = market?.[0];
   const ids = listings
     .filter((l) => l.districtBenchmarkPrice > 0)
@@ -90,7 +104,8 @@ export default function RateBoard({ listings }) {
               {latest.stale ? ' · Stale' : ''}
             </small>
           </div>
-          <table aria-label="Pune mandi prices">
+          <p>{[...new Set(market.flatMap((r) => r.markets || []))].join(' · ')}</p>
+          <table aria-label={latest.district + ' mandi prices'}>
             <thead>
               <tr>
                 <th>{w('Crop', 'फसल', 'ਫ਼ਸਲ')}</th>
@@ -148,7 +163,11 @@ export default function RateBoard({ listings }) {
         </table>
       )}
       {!ids && !latest && (
-        <p role="status">{market ? 'No official rates available yet.' : 'Loading mandi prices…'}</p>
+        <p role="status">
+          {market
+            ? 'No official rates available for ' + (city || district) + ' yet.'
+            : 'Loading mandi prices…'}
+        </p>
       )}
     </section>
   );

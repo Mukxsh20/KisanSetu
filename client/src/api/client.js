@@ -83,7 +83,8 @@ function trend(crop, district, state) {
   return response;
 }
 export const trendsApi = {
-  board: (ids, signal) => api.get('/price-trends/board', { params: { ids }, signal }),
+  centres: (signal) => api.get('/price-trends/centres', { signal }),
+  board: (ids, signal, city) => api.get('/price-trends/board', { params: { ids, city }, signal }),
   getPriceTrends: trend,
   getDistrictTrends: (crop, district) => api.get('/price-trends', { params: { crop, district } }),
   getFilterMeta: () => api.get('/crops-districts/meta'),

@@ -11,6 +11,7 @@ const {
 
 // District coordinates helper
 const DISTRICT_COORDS = {
+  ...Object.fromEntries(require('../../../client/src/cities.json').map((c) => [c.name, c.point])),
   Pune: [73.8567, 18.5204],
   Nashik: [73.7898, 19.9975],
   Nagpur: [79.0882, 21.1458],
@@ -65,7 +66,7 @@ const register = async (req, res) => {
     const passwordHash = await bcrypt.hash(password, salt);
 
     // Determine coordinates
-    let coords = [73.8567, 18.5204];
+    let coords;
     if (location && location.coordinates && location.coordinates.length === 2) {
       coords = location.coordinates;
     } else if (location && location.district && DISTRICT_COORDS[location.district]) {
@@ -76,10 +77,7 @@ const register = async (req, res) => {
       village: location?.village || '',
       district: location?.district || 'Pune',
       state: location?.state || 'Maharashtra',
-      geo: {
-        type: 'Point',
-        coordinates: coords,
-      },
+      geo: coords ? { type: 'Point', coordinates: coords } : undefined,
     };
 
     let user;

@@ -175,13 +175,48 @@ const getCropsAndDistricts = async (req, res) => {
   }
 };
 
+const cities = require('../../../client/src/cities.json');
+async function centres(req, res, next) {
+  try {
+    const rows = await PriceHistory.aggregate([
+      {
+        $match: {
+          source: 'mandi_api',
+          date: { $gte: new Date(Date.now() - 7 * 86400000) },
+          'markets.0': { $exists: true },
+        },
+      },
+      {
+        $group: {
+          _id: { state: '$state', district: '$district', date: '$date' },
+          lists: { $addToSet: '$markets' },
+        },
+      },
+      { $sort: { '_id.date': -1 } },
+      {
+        $group: {
+          _id: { state: '$_id.state', district: '$_id.district' },
+          lists: { $first: '$lists' },
+          date: { $first: '$_id.date' },
+        },
+      },
+    ]);
+    res.json(
+      rows.map((r) => ({ ...r._id, date: r.date, markets: [...new Set(r.lists.flat())].sort() })),
+    );
+  } catch (e) {
+    next(e);
+  }
+}
 async function board(req, res, next) {
   try {
     if (req.query.ids === undefined) {
+      const centre = cities.find((c) => c.name === (req.query.city ?? 'Pune'));
+      if (!centre) return res.status(400).json({ message: 'Unknown city' });
       const filter = {
         source: 'mandi_api',
-        state: 'Maharashtra',
-        district: 'Pune',
+        state: centre.state,
+        district: centre.district,
         marketKey: { $exists: true },
       };
       const latest = await PriceHistory.findOne(filter).sort({ date: -1 }).select('date').lean();
@@ -195,6 +230,7 @@ async function board(req, res, next) {
           crop: row.crop,
           state: row.state,
           district: row.district,
+          markets: row.markets || [],
           min: row.minPrice,
           max: row.maxPrice,
           ...describe(row),
@@ -221,6 +257,7 @@ async function board(req, res, next) {
   }
 }
 module.exports = {
+  centres,
   board,
   getPriceTrends,
   getCropsAndDistricts,

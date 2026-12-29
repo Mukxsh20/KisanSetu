@@ -62,7 +62,7 @@ const FarmerSchema = new mongoose.Schema(
       state: { type: String, default: 'Maharashtra' },
       geo: {
         type: GeoSchema,
-        default: () => ({ type: 'Point', coordinates: [73.8567, 18.5204] }),
+        default: undefined,
       },
     },
     verified: {

@@ -38,6 +38,7 @@ const PriceHistorySchema = new mongoose.Schema(
     feedKey: { type: String, unique: true, sparse: true },
     fetchedAt: Date,
     observations: Number,
+    markets: [String],
     modalPrices: { type: [Number], default: undefined, select: false },
     source: {
       type: String,
@@ -50,6 +51,7 @@ const PriceHistorySchema = new mongoose.Schema(
   },
 );
 
+PriceHistorySchema.index({ source: 1, state: 1, district: 1, date: -1 });
 PriceHistorySchema.index({ marketKey: 1, date: -1 });
 PriceHistorySchema.index({ crop: 1, district: 1, date: -1 });
 

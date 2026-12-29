@@ -70,6 +70,19 @@ async function check() {
     await page.goto(base + '/listings?search=Apple');
     await page.locator('.product').first().waitFor();
     await audit('marketplace');
+    const city=page.locator('.finderControls select').first(), radius=page.locator('.finderControls select').last();
+    const searchArea=async(action,km)=>{
+      const response=page.waitForResponse(r=>{const url=new URL(r.url());return url.pathname==='/api/listings'&&url.searchParams.get('maxDistanceKm')===km&&!!url.searchParams.get('near')===!!km});
+      await action();
+      assert.equal((await response).status(),200);
+    };
+    await searchArea(()=>city.selectOption('Delhi'),'100');
+    await searchArea(()=>radius.selectOption('10'),'10');
+    assert.equal(await page.locator('.centreGrid button').count(),1);
+    assert.match(await page.locator('.centreGrid').innerText(),/Delhi/);
+    await searchArea(()=>radius.selectOption('all'),null);
+    await page.locator('.product').first().waitFor();
+    await page.locator('.finderControls').getByText('Clear location').click();
     await page.locator('.product').first().click();
     await page.locator('.recharts-area').first().waitFor();
     await audit('product detail');

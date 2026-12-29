@@ -32,16 +32,18 @@ function aggregate(records, state, district) {
       sum: 0,
       count: 0,
       modalPrices: [],
+      markets: new Set(),
     };
     g.min = Math.min(g.min, min);
     g.max = Math.max(g.max, max);
+    if (typeof row.market === 'string' && row.market.trim()) g.markets.add(row.market.trim());
     g.modalPrices.push(modal);
     g.sum += modal;
     g.count++;
     groups.set(key, g);
   }
   // AGMARKNET quotes rupees per quintal. Average modal prices before converting to kg.
-  return [...groups.values()].map(({ crop, date, min, max, sum, count, modalPrices }) => ({
+  return [...groups.values()].map(({ crop, date, min, max, sum, count, modalPrices, markets }) => ({
     crop,
     date,
     state,
@@ -51,12 +53,13 @@ function aggregate(records, state, district) {
     maxPrice: max / 100,
     avgPrice: Math.round(sum / count) / 100,
     observations: count,
+    markets: [...markets].sort(),
     modalPrices,
     fetchedAt: new Date(),
     source: 'mandi_api',
   }));
 }
-async function sync(state, district, key, request = fetch) {
+async function sync(state, district, key, request = fetch, allowEmpty = false) {
   if (!state || !district || !key)
     throw Error('Set DATA_GOV_IN_API_KEY and supply state and district.');
   const records = [];
@@ -76,6 +79,15 @@ async function sync(state, district, key, request = fetch) {
     if (res.headers.get('content-type')?.includes('text/html'))
       throw Error('Mandi non-JSON response');
     const data = await res.json();
+    if (
+      allowEmpty &&
+      records.length === 0 &&
+      Array.isArray(data.records) &&
+      !data.records.length &&
+      String(data.total) === '0' &&
+      Number(data.status_code || 200) === 200
+    )
+      return 0;
     if (!data.records?.length)
       throw Error('Mandi empty response ' + (Number(data.status_code) || Number(data.total) || 0));
     if (total === undefined) total = Number(data.total);

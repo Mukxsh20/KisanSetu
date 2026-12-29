@@ -82,7 +82,7 @@ const ListingSchema = new mongoose.Schema(
       state: { type: String, default: 'Maharashtra' },
       geo: {
         type: GeoSchema,
-        required: true,
+        default: undefined,
       },
     },
     status: {

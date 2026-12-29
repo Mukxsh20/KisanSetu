@@ -11,6 +11,7 @@ import {
   Dialog,
   useWords,
 } from '../components/Market';
+import MandiFinder from '../components/MandiFinder';
 import ListingCard from '../components/ListingCard';
 import { useLanguage } from '../context/LanguageContext';
 const GeoMap = lazy(() => import('../components/GeoMap'));
@@ -44,8 +45,16 @@ export default function ListingsPage() {
     choose('');
     set({});
   };
+  const radius = coords
+    ? ['10', '25', '50', '100', '150', '250', '500', '1000', 'all'].includes(get('radius'))
+      ? get('radius')
+      : '100'
+    : 'all';
+  const nearby = coords && radius !== 'all';
   const sort =
-    !coords && get('sort') === 'distance' ? 'newest' : get('sort') || local.sort || 'newest';
+    !nearby && get('sort') === 'distance'
+      ? 'newest'
+      : get('sort') || (nearby ? 'distance' : 'newest');
   React.useEffect(() => {
     if (page > 1) window.scrollTo(0, 0);
   }, [page]);
@@ -57,12 +66,12 @@ export default function ListingsPage() {
     }
   }, [district, coords]);
   const data = useListings({
-    ...local,
+    ...(nearby || district ? local : {}),
     ...Object.fromEntries(active),
     page,
     limit: 12,
     sort,
-    maxDistanceKm: get('radius') || 100,
+    maxDistanceKm: nearby ? radius : undefined,
   });
   const farmer = filters.farmer && data.listings[0]?.farmerId;
   const controls = (
@@ -102,22 +111,6 @@ export default function ListingsPage() {
           ))}
         </select>
       </label>
-      {coords && (
-        <label>
-          Radius
-          <select
-            className="field"
-            value={get('radius') || 100}
-            onChange={(e) => update('radius', e.target.value)}
-          >
-            {[10, 25, 50, 100, 150, 250].map((n) => (
-              <option key={n} value={n}>
-                {n} km
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
       <label className="row">
         <input
           type="checkbox"
@@ -137,6 +130,7 @@ export default function ListingsPage() {
         <h1>{farmer?.name || t.marketplace}</h1>
         <Place />
       </div>
+      <MandiFinder radius={radius} change={(v) => update('radius', v)} />
       {farmer && (
         <p>
           {farmer.verified ? 'Verified grower · ' : ''}
@@ -158,7 +152,7 @@ export default function ListingsPage() {
           <option value="harvest">{t.freshest}</option>
           <option value="price_asc">{t.lowestPrice}</option>
           <option value="price_desc">{t.highestPrice}</option>
-          {coords && <option value="distance">{t.nearest}</option>}
+          {nearby && <option value="distance">{t.nearest}</option>}
         </select>
         <div className="row modes">
           {[
@@ -198,7 +192,7 @@ export default function ListingsPage() {
         ))}
         {(district || coords) && (
           <button className="chip" onClick={() => choose('')}>
-            {district || (get('radius') || 100) + ' km'}
+            {district || (radius === 'all' ? 'Pan India' : radius + ' km')}
             <X size={15} />
           </button>
         )}

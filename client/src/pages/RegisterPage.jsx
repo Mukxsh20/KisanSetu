@@ -16,6 +16,7 @@ import {
   Navigation,
 } from 'lucide-react';
 
+import cities from '../cities.json';
 const POPULAR_DISTRICTS = [
   { name: 'Pune', state: 'Maharashtra', coords: [73.8567, 18.5204] },
   { name: 'Nashik', state: 'Maharashtra', coords: [73.7898, 19.9975] },
@@ -27,7 +28,9 @@ const POPULAR_DISTRICTS = [
   { name: 'Guntur', state: 'Andhra Pradesh', coords: [80.4365, 16.3067] },
   { name: 'Nagpur', state: 'Maharashtra', coords: [79.0882, 21.1458] },
 ];
-
+for (const c of cities)
+  if (!POPULAR_DISTRICTS.some((d) => d.name === c.name))
+    POPULAR_DISTRICTS.push({ ...c, coords: c.point });
 export default function RegisterPage() {
   const { register } = useAuth();
   const { t } = useLanguage();

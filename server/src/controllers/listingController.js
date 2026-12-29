@@ -5,7 +5,13 @@ const Listing = require('../models/Listing');
 const Farmer = require('../models/Farmer');
 const Order = require('../models/Order');
 const { evaluateListingPrice, getDistrictCropBenchmark } = require('../services/fairPriceService');
-const { DISTRICT_COORDS } = require('./authController');
+const cities = require('../../../client/src/cities.json');
+function districtPoint(state, district) {
+  return (
+    cities.find((c) => c.state === state && c.name === district)?.point ||
+    cities.find((c) => c.state === state && c.district === district)?.point
+  );
+}
 
 // GET /api/listings
 const getListings = async (req, res) => {
@@ -112,7 +118,15 @@ const getListings = async (req, res) => {
 
     // Case 1: Proximity / Geospatial search with $geoNear
     if (coords) {
-      const maxDistanceMeters = parseFloat(maxDistanceKm) * 1000;
+      const maxDistanceMeters = Number(maxDistanceKm) * 1000;
+      if (
+        !Number.isFinite(maxDistanceMeters) ||
+        maxDistanceMeters <= 0 ||
+        maxDistanceMeters > 5000000 ||
+        Math.abs(coords[0]) > 180 ||
+        Math.abs(coords[1]) > 90
+      )
+        return res.status(400).json({ message: 'Invalid search area' });
 
       const pipeline = [
         {
@@ -328,16 +342,14 @@ async function buildListing(farmer, input, files = []) {
     lat,
   } = input;
 
-  // Determine location coordinates
-  let coords = farmer.location?.geo?.coordinates || [73.8567, 18.5204];
-  if (lng !== undefined && lat !== undefined) {
-    coords = [parseFloat(lng), parseFloat(lat)];
-  } else if (district && DISTRICT_COORDS[district]) {
-    coords = DISTRICT_COORDS[district];
-  }
-
   const listingDistrict = district || farmer.location?.district || 'Pune';
   const listingState = state || farmer.location?.state || 'Maharashtra';
+  const coords =
+    lng !== undefined && lat !== undefined
+      ? [Number(lng), Number(lat)]
+      : ((listingDistrict === farmer.location?.district && listingState === farmer.location?.state
+          ? farmer.location?.geo?.coordinates
+          : undefined) ?? districtPoint(listingState, listingDistrict));
   const listingVillage = village || farmer.location?.village || '';
 
   const images = files.map((image) => '/uploads/' + image._id);
@@ -370,10 +382,7 @@ async function buildListing(farmer, input, files = []) {
       village: listingVillage,
       district: listingDistrict,
       state: listingState,
-      geo: {
-        type: 'Point',
-        coordinates: coords,
-      },
+      geo: coords ? { type: 'Point', coordinates: coords } : undefined,
     },
     flagged: priceEval.flagged,
     flagReason: priceEval.flagReason,
@@ -487,6 +496,16 @@ const updateListing = async (req, res) => {
     if (quantityKg !== undefined) listing.status = quantityKg < 1 ? 'sold_out' : 'available';
 
     if (village !== undefined) listing.location.village = village;
+    if (
+      (district && district !== listing.location.district) ||
+      (state && state !== listing.location.state)
+    ) {
+      const point = districtPoint(
+        state || listing.location.state,
+        district || listing.location.district,
+      );
+      listing.location.geo = point ? { type: 'Point', coordinates: point } : undefined;
+    }
     if (district) listing.location.district = district;
     if (state) listing.location.state = state;
     if (lng !== undefined && lat !== undefined) {

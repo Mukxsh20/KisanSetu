@@ -9,28 +9,44 @@ module.exports = async function syncDistricts(key, state = '--active', district)
           { $project: { _id: 0, state: '$_id.state', district: '$_id.district' } },
         ])
       : [{ state, district }];
-  // Keep a reference market on the homepage even before the first listing.
-  if (
-    state === '--active' &&
-    !regions.some(
-      (r) =>
-        r.state?.trim().toLowerCase() === 'maharashtra' &&
-        r.district?.trim().toLowerCase() === 'pune',
-    )
-  )
-    regions.unshift({ state: 'Maharashtra', district: 'Pune' });
-  let failures = 0,
-    updated = 0;
-  for (const region of regions) {
-    try {
-      updated += await sync(region.state?.trim(), region.district?.trim(), key);
-    } catch (error) {
-      // Never log the request URL, raw upstream response or API key.
-      const safe =
-        /^(Mandi HTTP \d{3}|Mandi empty response \d+|Mandi non-JSON response|Incomplete mandi response|No valid district prices)$/;
-      console.warn('Mandi import failed', safe.test(error.message) ? error.message : error.name);
-      failures++;
+  if (state === '--active') {
+    for (const { state, district } of require('../../../client/src/cities.json')) {
+      if (
+        !regions.some(
+          (r) =>
+            r.state?.trim().toLowerCase() === state.toLowerCase() &&
+            r.district?.trim().toLowerCase() === district.toLowerCase(),
+        )
+      )
+        regions.push({ state, district });
     }
   }
-  return { districts: regions.length, updated, failures };
+  let failures = 0,
+    updated = 0,
+    empty = 0;
+  const pending = [...regions];
+  async function worker() {
+    while (pending.length) {
+      const region = pending.shift();
+      try {
+        const count = await sync(
+          region.state?.trim(),
+          region.district?.trim(),
+          key,
+          fetch,
+          state === '--active',
+        );
+        updated += count;
+        if (!count) empty++;
+      } catch (error) {
+        // Never log the request URL, raw upstream response or API key.
+        const safe =
+          /^(Mandi HTTP \d{3}|Mandi empty response \d+|Mandi non-JSON response|Incomplete mandi response|No valid district prices)$/;
+        console.warn('Mandi import failed', safe.test(error.message) ? error.message : error.name);
+        failures++;
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: 4 }, worker));
+  return { districts: regions.length, updated, failures, empty };
 };
