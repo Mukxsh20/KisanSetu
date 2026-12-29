@@ -147,12 +147,12 @@ export default function MandiFinder({ radius, change }) {
               </small>
               <span>
                 {report
-                  ? report.markets.slice(0, 2).join(', ') +
+                  ? (report.markets.slice(0, 2).join(', ') || 'District report available') +
                     (report.markets.length > 2 ? ' +' + (report.markets.length - 2) : '')
                   : reports === null
                     ? 'Loading…'
                     : reports
-                      ? 'No published rates'
+                      ? 'No report in the last 7 days'
                       : 'Check rates'}
               </span>
               <b>{active?.name === c.name ? 'Hide rates ↑' : 'District rates ↓'}</b>

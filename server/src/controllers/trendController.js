@@ -183,13 +183,13 @@ async function centres(req, res, next) {
         $match: {
           source: 'mandi_api',
           date: { $gte: new Date(Date.now() - 7 * 86400000) },
-          'markets.0': { $exists: true },
+          marketKey: { $exists: true },
         },
       },
       {
         $group: {
           _id: { state: '$state', district: '$district', date: '$date' },
-          lists: { $addToSet: '$markets' },
+          lists: { $addToSet: { $ifNull: ['$markets', []] } },
         },
       },
       { $sort: { '_id.date': -1 } },

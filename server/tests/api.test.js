@@ -626,6 +626,25 @@ test('District feed converts quintals, deduplicates imports and separates stale 
   await assert.rejects(
     sync(state, district, 'fake', async () => Response.json({ total: 1, records: [] })),
   );
+  const offsets = [];
+  const national = await require('../src/services/syncDistricts')(
+    'fake',
+    '--active',
+    undefined,
+    async (url) => {
+      assert.equal(url.searchParams.has('filters[district]'), false);
+      const offset = Number(url.searchParams.get('offset'));
+      offsets.push(offset);
+      return Response.json({
+        total: 2,
+        offset,
+        records: [{ ...row, modal_price: offset ? '1900' : '1500' }],
+      });
+    },
+  );
+  assert.deepEqual(offsets, [0, 1]);
+  assert.equal(national.updated, 1);
+  assert.equal(national.failures, 0);
   const path = 'price-trends?crop=' + commodity + '&district=Pune&state=';
   const result = await (await request(path + state)).json();
   assert.equal(result.trends.length, 1);

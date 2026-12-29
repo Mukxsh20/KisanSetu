@@ -59,9 +59,8 @@ function aggregate(records, state, district) {
     source: 'mandi_api',
   }));
 }
-async function sync(state, district, key, request = fetch, allowEmpty = false) {
-  if (!state || !district || !key)
-    throw Error('Set DATA_GOV_IN_API_KEY and supply state and district.');
+async function download(key, request = fetch, state, district) {
+  if (!key) throw Error('Missing data.gov.in key');
   const records = [];
   let total;
   do {
@@ -69,25 +68,15 @@ async function sync(state, district, key, request = fetch, allowEmpty = false) {
     url.search = new URLSearchParams({
       'api-key': key.trim(),
       format: 'json',
-      'filters[state.keyword]': state,
-      'filters[district]': district,
-      limit: 500,
+      ...(state ? { 'filters[state.keyword]': state, 'filters[district]': district } : {}),
+      limit: state ? 500 : 5000,
       offset: records.length,
     });
-    const res = await request(url, { signal: AbortSignal.timeout(15000), redirect: 'error' });
+    const res = await request(url, { signal: AbortSignal.timeout(30000), redirect: 'error' });
     if (!res.ok) throw Error('Mandi HTTP ' + res.status);
     if (res.headers.get('content-type')?.includes('text/html'))
       throw Error('Mandi non-JSON response');
     const data = await res.json();
-    if (
-      allowEmpty &&
-      records.length === 0 &&
-      Array.isArray(data.records) &&
-      !data.records.length &&
-      String(data.total) === '0' &&
-      Number(data.status_code || 200) === 200
-    )
-      return 0;
     if (!data.records?.length)
       throw Error('Mandi empty response ' + (Number(data.status_code) || Number(data.total) || 0));
     if (total === undefined) total = Number(data.total);
@@ -102,13 +91,23 @@ async function sync(state, district, key, request = fetch, allowEmpty = false) {
       throw Error('Incomplete mandi response');
     records.push(...data.records);
   } while (records.length < total);
-  const rows = aggregate(records, state, district);
-  if (!rows.length || records.length !== total) throw Error('No valid district prices');
+  if (records.length !== total) throw Error('Incomplete mandi response');
+  return records;
+}
+async function sync(state, district, key, request = fetch) {
+  if (!state || !district) throw Error('Missing district');
+  const rows = aggregate(await download(key, request, state, district), state, district);
+  if (!rows.length) throw Error('No valid district prices');
+  return save(rows);
+}
+async function save(rows) {
   await History.db.transaction(async (session) =>
     History.bulkWrite(
       rows.map((row) => ({
         updateOne: {
-          filter: { feedKey: JSON.stringify([state, district, row.crop, row.date]).toLowerCase() },
+          filter: {
+            feedKey: JSON.stringify([row.state, row.district, row.crop, row.date]).toLowerCase(),
+          },
           update: { $set: row },
           upsert: true,
         },
@@ -118,4 +117,4 @@ async function sync(state, district, key, request = fetch, allowEmpty = false) {
   );
   return rows.length;
 }
-module.exports = { aggregate, sync };
+module.exports = { aggregate, sync, download, save };
