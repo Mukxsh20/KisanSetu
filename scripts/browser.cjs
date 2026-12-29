@@ -54,6 +54,13 @@ async function check() {
     await page.goto(base + '/');
     await page.locator('#rates tbody tr').first().waitFor();
     await audit('home');
+    const rates = page.locator('.rateLocation select');
+    await rates.selectOption('Delhi');
+    await page
+      .locator('#rates')
+      .getByText(/No official rates available for Delhi/)
+      .waitFor();
+    await rates.selectOption('Pune');
     await page.goto(base + '/register');
     await click('Buy produce');
     for (const [field, value] of Object.entries({
@@ -70,17 +77,39 @@ async function check() {
     await page.goto(base + '/listings?search=Apple');
     await page.locator('.product').first().waitFor();
     await audit('marketplace');
-    const city=page.locator('.finderControls select').first(), radius=page.locator('.finderControls select').last();
-    const searchArea=async(action,km)=>{
-      const response=page.waitForResponse(r=>{const url=new URL(r.url());return url.pathname==='/api/listings'&&url.searchParams.get('maxDistanceKm')===km&&!!url.searchParams.get('near')===!!km});
+    const city = page.locator('.finderControls select').first(),
+      radius = page.locator('.finderControls select').last();
+    const searchArea = async (action, km) => {
+      const response = page.waitForResponse((r) => {
+        const url = new URL(r.url());
+        return (
+          url.pathname === '/api/listings' &&
+          url.searchParams.get('maxDistanceKm') === km &&
+          !!url.searchParams.get('near') === !!km
+        );
+      });
       await action();
-      assert.equal((await response).status(),200);
+      assert.equal((await response).status(), 200);
     };
-    await searchArea(()=>city.selectOption('Delhi'),'100');
-    await searchArea(()=>radius.selectOption('10'),'10');
-    assert.equal(await page.locator('.centreGrid button').count(),1);
-    assert.match(await page.locator('.centreGrid').innerText(),/Delhi/);
-    await searchArea(()=>radius.selectOption('all'),null);
+    await searchArea(() => city.selectOption('Delhi'), '100');
+    await searchArea(() => radius.selectOption('10'), '10');
+    assert.equal(await page.locator('.centreGrid button').count(), 1);
+    assert.match(await page.locator('.centreGrid').innerText(), /Delhi/);
+    await page.route('https://router.project-osrm.org/**', (r) =>
+      r.fulfill({ json: { code: 'Ok', distances: [[12800]], durations: [[1660]] } }),
+    );
+    await click('Compare road times');
+    await page
+      .locator('.routeEstimate')
+      .filter({ hasText: /12.8 km by road · 28 min drive · Arrival/ })
+      .waitFor();
+    await audit('road comparison');
+    await page.route('https://router.project-osrm.org/**', (r) => r.abort());
+    await searchArea(() => city.selectOption('Pune'), '100');
+    await click('Compare road times');
+    await page.getByText(/Some routes could not be loaded/).waitFor();
+    assert.equal(await page.getByText(/0 min drive/).count(), 0);
+    await searchArea(() => radius.selectOption('all'), null);
     await page.locator('.product').first().waitFor();
     await page.locator('.finderControls').getByText('Clear location').click();
     await page.locator('.product').first().click();

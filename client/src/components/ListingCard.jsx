@@ -36,7 +36,8 @@ export function Favorite({ listing, label = false }) {
     </button>
   );
 }
-export default function ListingCard({ listing: l }) {
+import { Delivery } from './RoadComparison';
+export default function ListingCard({ listing: l, comparison }) {
   const farmer = l.farmerId;
   const [failed, set] = React.useState(false);
   return (
@@ -70,8 +71,9 @@ export default function ListingCard({ listing: l }) {
           <small className="row">
             <MapPin size={14} />
             {l.location?.district}
-            {l.distanceKm != null && ' · ' + l.distanceKm + ' km'}
+            {!comparison && l.distanceKm != null && ' · ' + l.distanceKm + ' km straight line'}
           </small>
+          <Delivery listing={l} comparison={comparison} />
           <div className="line">
             <b>₹{l.pricePerKg}</b> / kg
           </div>

@@ -116,6 +116,11 @@ const getListings = async (req, res) => {
     if (sort === 'price_desc') sortObj = { pricePerKg: -1, _id: -1 };
     if (sort === 'newest') sortObj = { createdAt: -1, _id: -1 };
 
+    const deliverySort = [
+      { $set: { deliveryRank: { $ifNull: ['$deliveryDays', 999] } } },
+      { $sort: { deliveryRank: 1, ...(coords ? { distanceMeters: 1 } : {}), _id: 1 } },
+      { $unset: 'deliveryRank' },
+    ];
     // Case 1: Proximity / Geospatial search with $geoNear
     if (coords) {
       const maxDistanceMeters = Number(maxDistanceKm) * 1000;
@@ -201,7 +206,8 @@ const getListings = async (req, res) => {
       });
 
       // Add sorting if not by distance (geoNear defaults to distance ascending)
-      if (sort !== 'distance') {
+      if (sort === 'delivery') pipeline.push(...deliverySort);
+      else if (sort !== 'distance') {
         pipeline.push({ $sort: sortObj });
       }
 
@@ -247,7 +253,22 @@ const getListings = async (req, res) => {
 
     const [totalCount, listings] = await Promise.all([
       Listing.countDocuments(query.getFilter()),
-      query.sort(sortObj).skip(skip).limit(limitNum).lean(),
+      sort === 'delivery'
+        ? Listing.aggregate([
+            { $match: query.cast(Listing) },
+            ...deliverySort,
+            { $skip: skip },
+            { $limit: limitNum },
+            { $project: { _id: 1 } },
+          ]).then(async (ids) => {
+            const docs = await query
+              .where('_id')
+              .in(ids.map((x) => x._id))
+              .lean();
+            const byId = new Map(docs.map((d) => [String(d._id), d]));
+            return ids.map((x) => byId.get(String(x._id))).filter(Boolean);
+          })
+        : query.sort(sortObj).skip(skip).limit(limitNum).lean(),
     ]);
 
     return res.status(200).json({

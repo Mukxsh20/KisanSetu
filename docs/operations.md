@@ -64,3 +64,11 @@ Vercel schedules `GET /api/jobs/mandi` daily at 13:30 UTC (19:00 IST, subject to
 The payment recovery handler is available at `GET /api/jobs/payments`. It checks the same bearer secret. A five-minute payment recovery schedule is **not** active on Hobby. Before live commercial use, choose an eligible hosting plan, set up the recovery worker and merchant settlement process, and verify staging callbacks. Use the production webhook URL `https://kisan-setu-one-tawny.vercel.app/api/payments/webhook` only for the production merchant account.
 
 The Vercel project tracks the `main` branch of `Mukxsh20/KisanSetu`. After pushing, confirm that the production deployment matches the Git commit and verify the public readiness endpoint. Keep `.vercel`, all credentials and local environment files out of version control.
+
+### Road comparison
+
+The public marketplace requests an OSRM driving table from the buyer's browser only on explicit comparison. Origins are public listing coordinates, public market references, or labelled city centre approximations. The destination is the selected city or the GPS location. Coordinates are rounded to three decimals before routing. Results are kept in memory. The radius is still straight-line discovery. Delivery sorting uses seller estimates, with missing estimates last, before pagination. Route durations break ties on the displayed page. Routing does not reserve delivery or modify order estimates.
+
+The default public OSRM endpoint is best effort. For sustained traffic set VITE_OSRM_URL at build time to an HTTPS OSRM server with India coverage, CORS, and table distance and duration support. Keep attribution visible. See [OSRM table service](https://project-osrm.org/docs/v5.24.0/api/#table-service).
+
+Approximate market reference points come from [Gultekdi Market Yard](https://sarhadcollege.education/uploads/3.4.1.pdf#page=42), [Azadpur Mandi](https://www.yellowpages.net/phone-91-1127691748-wholesale-market-New-Delhi-INEN244621.html) and [Vashi APMC](https://www.latlong.net/poi/apmc-fruit-vegetable-market-523052). These represent market areas, not confirmed loading gates.

@@ -26,8 +26,17 @@ import cities from '../cities.json';
 import { useMarket, useWords } from './Market';
 export default function RateBoard({ listings, centre }) {
   const { nearest, district } = useMarket();
+  const [preferred, setPreferred] = useState(() => {
+    try {
+      return cities.find((c) => c.name === localStorage.getItem('ksRatesCity'))?.name || '';
+    } catch {
+      return '';
+    }
+  });
+  const [failed, setFailed] = useState(false);
   const city =
     centre ||
+    preferred ||
     nearest ||
     (district ? cities.find((c) => c.name.toLowerCase() === district.toLowerCase())?.name : 'Pune');
   const [prices, setPrices] = useState(null);
@@ -35,6 +44,7 @@ export default function RateBoard({ listings, centre }) {
   const [expanded, expand] = useState(false);
   useEffect(() => {
     setMarket(null);
+    setFailed(false);
     expand(false);
     if (!city) {
       setMarket([]);
@@ -47,7 +57,10 @@ export default function RateBoard({ listings, centre }) {
         if (!controller.signal.aborted) setMarket(data.rows);
       })
       .catch(() => {
-        if (!controller.signal.aborted) setMarket([]);
+        if (!controller.signal.aborted) {
+          setFailed(true);
+          setMarket([]);
+        }
       });
     return () => controller.abort();
   }, [city]);
@@ -76,6 +89,40 @@ export default function RateBoard({ listings, centre }) {
   return (
     <section id="rates">
       <h2>{t.rates}</h2>
+      {!centre && (
+        <label className="rateLocation">
+          {w('Mandi location', 'मंडी स्थान', 'ਮੰਡੀ ਦੀ ਥਾਂ')}
+          <select
+            className="field"
+            value={preferred}
+            onChange={(e) => {
+              const value = e.target.value;
+              setPreferred(value);
+              try {
+                localStorage.setItem('ksRatesCity', value);
+              } catch {
+                /* Current visit only */
+              }
+            }}
+          >
+            <option value="">Follow marketplace · {nearest || district || 'Pune'}</option>
+            {cities.map((c) => (
+              <option key={c.name} value={c.name}>
+                {c.name} · {c.state}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {!latest && (
+        <p role="status">
+          {failed
+            ? 'Unable to load mandi rates. Please try again.'
+            : market
+              ? 'No official rates available for ' + (city || district) + ' yet.'
+              : 'Loading mandi prices…'}
+        </p>
+      )}
       <p>
         {w(
           'AGMARKNET district averages use reported modal prices per kg. Dates show the trading day. Rates older than seven days are marked stale. Estimates use stored or default prices.',
@@ -138,6 +185,7 @@ export default function RateBoard({ listings, centre }) {
       )}
       {ids && (
         <table>
+          <caption>Grower prices compared with each listing’s own district</caption>
           <thead>
             <tr>
               <th>{t.cropHeader}</th>
@@ -161,13 +209,6 @@ export default function RateBoard({ listings, centre }) {
               ))}
           </tbody>
         </table>
-      )}
-      {!ids && !latest && (
-        <p role="status">
-          {market
-            ? 'No official rates available for ' + (city || district) + ' yet.'
-            : 'Loading mandi prices…'}
-        </p>
       )}
     </section>
   );

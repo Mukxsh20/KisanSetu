@@ -1309,3 +1309,44 @@ input[type='checkbox'] {
 .centreGrid span {
   font-size: 0.88rem;
 }
+.rateLocation {
+  display: block;
+  max-width: 26rem;
+  font-weight: 600;
+  margin: 12px 0;
+}
+.rateLocation select {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  text-overflow: ellipsis;
+}
+.roadPanel {
+  margin: 14px 0;
+  padding: 14px;
+  border: 1px solid #c6d5c4;
+  border-radius: 14px;
+  background: white;
+}
+.roadPanel small {
+  display: block;
+  margin-top: 9px;
+}
+.roadPanel a {
+  text-decoration: underline;
+}
+.roadPanel p:last-child {
+  margin-bottom: 0;
+}
+.deliveryNote,
+.routeEstimate {
+  font-size: 0.84rem;
+  color: #17553d;
+  line-height: 1.42;
+}
+.deliveryNote {
+  display: grid;
+  gap: 3px;
+  margin: 9px 0;
+  white-space: normal;
+}

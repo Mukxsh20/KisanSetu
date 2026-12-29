@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useMarket } from './Market';
+import { RoadComparison, yards } from './RoadComparison';
 import RateBoard from './RateBoard';
 import cities from '../cities.json';
 import { trendsApi } from '../api/client';
@@ -31,7 +32,15 @@ export function CityPicker({ city, pick }) {
     </label>
   );
 }
-export default function MandiFinder({ radius, change }) {
+export default function MandiFinder({
+  radius,
+  change,
+  scope,
+  listings,
+  loading,
+  comparison,
+  onResult,
+}) {
   const { city, coords, choose, pickCity, show, district } = useMarket();
   const [more, setMore] = useState(false),
     [selected, select] = useState(''),
@@ -62,6 +71,8 @@ export default function MandiFinder({ radius, change }) {
       Number(reports.some((r) => r.state === c.state && r.district === c.district));
     matches.sort((a, b) => hasReport(b) - hasReport(a));
   }
+  const time = (c) => comparison?.byId[c.name]?.seconds ?? Infinity;
+  if (comparison) matches.sort((a, b) => time(a) - time(b));
   const active = matches.find((c) => c.name === selected);
   useEffect(() => {
     setMore(false);
@@ -111,6 +122,17 @@ export default function MandiFinder({ radius, change }) {
             ? 'Showing ' + district + ' district. Clear location to browse Pan India.'
             : 'Choose your city or use GPS to see nearby mandis and produce first.'}
       </p>
+      {coords && (
+        <RoadComparison
+          key={scope}
+          matches={matches}
+          coords={coords}
+          listings={listings}
+          loading={loading}
+          result={comparison}
+          onResult={onResult}
+        />
+      )}
       <h2>Mandi centres ({matches.length})</h2>
       {reports === false && (
         <p role="alert">Market reports unavailable. Open a centre to retry its rates.</p>
@@ -140,8 +162,14 @@ export default function MandiFinder({ radius, change }) {
             >
               <strong>
                 {c.name}
-                {c.km !== null ? ' · ' + Math.round(c.km) + ' km' : ''}
+                {!comparison && c.km !== null ? ' · ' + Math.round(c.km) + ' km' : ''}
               </strong>
+              {comparison && (
+                <span className="routeEstimate">
+                  {yards[c.name]?.name || 'City centre'} ·{' '}
+                  {comparison.byId[c.name]?.label || 'Road route unavailable'}
+                </span>
+              )}
               <small>
                 {c.district} district · {c.state}
               </small>

@@ -73,6 +73,21 @@ export default function ListingsPage() {
     sort,
     maxDistanceKm: nearby ? radius : undefined,
   });
+  const [routes, setRoutes] = useState(null);
+  const scope = JSON.stringify([
+    coords,
+    radius,
+    data.listings.map((l) => [l._id, l.location?.geo?.coordinates]),
+  ]);
+  const comparison = routes?.scope === scope ? routes : null;
+  const shown = [...data.listings];
+  if (sort === 'delivery' && comparison)
+    shown.sort(
+      (a, b) =>
+        (a.deliveryDays ?? Infinity) - (b.deliveryDays ?? Infinity) ||
+        (comparison.byId[a._id]?.seconds ?? Infinity) -
+          (comparison.byId[b._id]?.seconds ?? Infinity),
+    );
   const farmer = filters.farmer && data.listings[0]?.farmerId;
   const controls = (
     <>
@@ -130,7 +145,15 @@ export default function ListingsPage() {
         <h1>{farmer?.name || t.marketplace}</h1>
         <Place />
       </div>
-      <MandiFinder radius={radius} change={(v) => update('radius', v)} />
+      <MandiFinder
+        scope={scope}
+        listings={data.listings}
+        loading={data.loading}
+        comparison={comparison}
+        onResult={(result) => setRoutes({ scope, ...result })}
+        radius={radius}
+        change={(v) => update('radius', v)}
+      />
       {farmer && (
         <p>
           {farmer.verified ? 'Verified grower · ' : ''}
@@ -149,6 +172,7 @@ export default function ListingsPage() {
           onChange={(e) => update('sort', e.target.value)}
         >
           <option value="newest">Newest</option>
+          <option value="delivery">Fastest delivery</option>
           <option value="harvest">{t.freshest}</option>
           <option value="price_asc">{t.lowestPrice}</option>
           <option value="price_desc">{t.highestPrice}</option>
@@ -221,8 +245,8 @@ export default function ListingsPage() {
               )}
               {view !== 'map' && (
                 <div className="products">
-                  {data.listings.map((l) => (
-                    <ListingCard key={l._id} listing={l} />
+                  {shown.map((l) => (
+                    <ListingCard comparison={comparison} key={l._id} listing={l} />
                   ))}
                 </div>
               )}

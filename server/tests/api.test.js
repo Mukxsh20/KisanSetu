@@ -213,11 +213,18 @@ test('Logout invalidates the session even if the cookie is retained', async () =
 });
 
 test('Public responses omit phone and KYC data across search modes', async () => {
-  for (const path of ['listings', 'listings?near=73.8567,18.5204']) {
+  for (const path of [
+    'listings',
+    'listings?near=73.8567,18.5204',
+    'listings?sort=delivery',
+    'listings?sort=delivery&near=73.8567,18.5204',
+  ]) {
     const { listings } = await (await request(path)).json();
     const { listing } = await (await request('listings/' + listings[0]._id)).json();
     for (const item of [...listings, listing]) {
       assert.ok(item.farmerId);
+      assert.equal(item.lowStockKg, undefined);
+      assert.equal(item.moderationNote, undefined);
       assert.equal(item.farmerId.phone, undefined);
       assert.equal(item.farmerId.farmerDetails?.kycDocumentNote, undefined);
     }
@@ -244,6 +251,15 @@ test('Checkout, stock, permissions, cancellations and payment remain consistent'
   assert.equal(created.status, 201);
   const { listing } = await created.json();
   const listingId = listing._id;
+  for (const area of ['', '&near=73.8567,18.5204']) {
+    const { listings } = await (await request('listings?sort=delivery&limit=50' + area)).json();
+    assert.ok(listings.some((l) => l._id === listingId));
+    const days = listings.map((l) => l.deliveryDays ?? Infinity);
+    assert.deepEqual(
+      days,
+      [...days].sort((a, b) => a - b),
+    );
+  }
   const month = await (await request('listings?harvestMonth=2026-01&limit=50')).json();
   assert.ok(month.listings.some((row) => row._id === listingId));
   assert.ok(month.listings.every((row) => row.harvestDate.startsWith('2026-01')));
