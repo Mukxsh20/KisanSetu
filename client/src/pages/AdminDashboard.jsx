@@ -1,6 +1,7 @@
 import OnlinePayment from '../components/OnlinePayment';
 import React, { useEffect, useState } from 'react';
 import {
+  TrendingUp,
   BarChart3,
   Users,
   ShoppingBag,
@@ -23,6 +24,7 @@ import { Dialog } from '../components/Market';
 import { adminApi, deskApi } from '../api/client';
 const tabs = [
   ['analytics', 'Overview', BarChart3],
+  ['sales', 'Sales', TrendingUp],
   ['farmers', 'Farmers', ShieldCheck],
   ['buyers', 'Buyers', Users],
   ['listings', 'Listings', Package],
@@ -58,23 +60,29 @@ function Review({ kind, refresh, tick }) {
     [decision, ask] = useState(null),
     [busy, wait] = useState(false),
     [message, notify] = useState('');
+  const lastSearch = React.useRef('');
   useEffect(() => {
+    const controller = new AbortController();
     let current = true;
     set(null);
     warn('');
     const timer = setTimeout(
       () =>
         deskApi
-          .queue(kind, { state, page, q })
+          .queue(kind, { state, page, q }, controller.signal)
           .then((r) => {
-            if (current) set(r.data);
+            if (current) {
+              lastSearch.current = q;
+              set(r.data);
+            }
           })
           .catch((e) => {
             if (current) warn(problem(e));
           }),
-      200,
+      q !== lastSearch.current && q ? 220 : 0,
     );
     return () => {
+      controller.abort();
       clearTimeout(timer);
       current = false;
     };
@@ -117,7 +125,11 @@ function Review({ kind, refresh, tick }) {
     <div className="deskStack">
       <div className="row between wrap">
         <h2>
-          {tabs.find((t) => t[0] === kind)[1]} {data && <small>({data.total})</small>}
+          {data && (
+            <small>
+              {data.total} {data.total === 1 ? 'record' : 'records'}
+            </small>
+          )}
         </h2>
         <div className="row wrap deskFilters">
           <input
@@ -363,12 +375,14 @@ export default function AdminDashboard() {
     [stats, load] = useState(null),
     [error, warn] = useState('');
   const refresh = () => set((x) => x + 1);
-  const report = useReport(tick);
+  const report = useReport(tick, tab === 'sales');
   useEffect(() => {
-    let active = true;
     warn('');
+    if (tab !== 'analytics') return;
+    const controller = new AbortController();
+    let active = true;
     adminApi
-      .getStats()
+      .getStats(controller.signal)
       .then((r) => {
         if (active) load(r.data.stats);
       })
@@ -377,29 +391,49 @@ export default function AdminDashboard() {
       });
     return () => {
       active = false;
+      controller.abort();
     };
-  }, [tick]);
+  }, [tick, tab]);
   return (
-    <Dashboard
-      title="Marketplace overview"
-      subtitle="Administration · KisanSetu"
-      tabs={tabs}
-      tab={tab}
-      select={select}
-      refresh={refresh}
-    >
+    <Dashboard title="Admin" tabs={tabs} tab={tab} select={select} refresh={refresh}>
       {error && <p role="alert">{error}</p>}
-      {stats && (
-        <Metrics
-          data={[
-            ['Verified farmers', stats.verifiedFarmers, stats.pendingFarmers + ' pending'],
-            ['Buyers', stats.totalBuyers, 'Registered accounts'],
-            ['Active listings', stats.activeListings, stats.flaggedListings + ' price flags'],
-            ['Orders', stats.totalOrders, stats.completedOrders + ' completed'],
-          ]}
-        />
+      {tab === 'analytics' && !stats && !error && <p role="status">Loading overview…</p>}
+      {tab === 'analytics' && stats && (
+        <>
+          <Metrics
+            data={[
+              ['Verified farmers', stats.verifiedFarmers, stats.pendingFarmers + ' pending'],
+              ['Buyers', stats.totalBuyers],
+              ['Active listings', stats.activeListings, stats.flaggedListings + ' price flags'],
+              ['Orders', stats.totalOrders, stats.completedOrders + ' completed'],
+            ]}
+          />
+          {!!stats.topCrops?.length && (
+            <section className="cropSummary">
+              <h2>Most listed crops</h2>
+              <table>
+                <thead>
+                  <tr>
+                    <th>Crop</th>
+                    <th>Listings</th>
+                    <th>Stock (kg)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {stats.topCrops.map((r) => (
+                    <tr key={r.crop}>
+                      <td>{r.crop}</td>
+                      <td>{r.listingCount}</td>
+                      <td>{Number(r.totalVolumeKg).toLocaleString('en-IN')}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </section>
+          )}
+        </>
       )}
-      {tab === 'analytics' ? (
+      {tab === 'analytics' ? null : tab === 'sales' ? (
         <Report report={report} />
       ) : (
         <Review key={tab} kind={tab} tick={tick} refresh={refresh} />

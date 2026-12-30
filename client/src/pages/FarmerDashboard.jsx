@@ -3,7 +3,6 @@ import React, { useEffect, useState } from 'react';
 import {
   Package,
   PlusCircle,
-  Clock,
   TrendingUp,
   CheckCircle2,
   Truck,
@@ -33,23 +32,31 @@ export default function FarmerDashboard() {
     [orderPage, changeOrderPage] = useState(1);
   const [data, setData] = useState(null),
     [error, warn] = useState('');
-  const report = useReport(tick);
+  const reporting = !['listings', 'orders'].includes(activeTab);
+  const report = useReport(tick, reporting);
   const loadData = () => bump((n) => n + 1);
+  const section = reporting ? 'report' : activeTab;
+  const page = section === 'orders' ? orderPage : 1;
   useEffect(() => {
-    let live = true;
     warn('');
-    Promise.all([listingsApi.getMyListings(), ordersApi.getMyOrders({ page: orderPage })])
-      .then(([a, b]) => {
-        if (live) setData({ ...b.data, listings: a.data.listings });
+    if (section === 'report') return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const request =
+      section === 'listings'
+        ? listingsApi.getMyListings(signal)
+        : ordersApi.getMyOrders({ page }, signal);
+    request
+      .then((r) => {
+        if (!signal.aborted) setData({ section, page, ...r.data });
       })
       .catch((e) => {
-        if (live) warn(problem(e));
+        if (!signal.aborted) warn(problem(e));
       });
-    return () => {
-      live = false;
-    };
-  }, [tick, orderPage]);
-  const { listings = [], orders = [], totalPages: orderPages, totalCount } = data || {};
+    return () => controller.abort();
+  }, [tick, section, page]);
+  const ready = data?.section === section && data.page === page;
+  const { listings = [], orders = [], totalPages: orderPages } = ready ? data : {};
   const available = listings.filter((l) => ['Available', 'Low stock'].includes(stockState(l)));
   const finish = (message) => {
     setToast({ type: 'success', title: 'Inventory updated', message });
@@ -58,8 +65,8 @@ export default function FarmerDashboard() {
     loadData();
   };
   const tabs = [
-    ['listings', w('Inventory', 'फसलें', 'ਫ਼ਸਲਾਂ'), Package, listings.length],
-    ['orders', w('Orders', 'ऑर्डर', 'ਆਰਡਰ'), ShoppingBag, totalCount],
+    ['listings', w('Inventory', 'फसलें', 'ਫ਼ਸਲਾਂ'), Package],
+    ['orders', w('Orders', 'ऑर्डर', 'ਆਰਡਰ'), ShoppingBag],
     ['analytics', w('Sales', 'बिक्री', 'ਵਿਕਰੀ'), TrendingUp],
     ['payments', w('Payments', 'भुगतान', 'ਭੁਗਤਾਨ'), Banknote],
     ['feedback', w('Feedback', 'समीक्षा', 'ਸਮੀਖਿਆ'), Star],
@@ -101,33 +108,33 @@ export default function FarmerDashboard() {
       select={select}
       refresh={loadData}
       tools={
-        <>
-          <button
-            className="chip"
-            onClick={() => {
-              select('listings');
-              setModal({ bulk: true });
-            }}
-          >
-            <Upload size={16} />
-            {w('Import CSV', 'CSV आयात', 'CSV ਆਯਾਤ')}
-          </button>
-          <button
-            className="action"
-            onClick={() => {
-              select('listings');
-              setModal({});
-            }}
-          >
-            <PlusCircle size={17} />
-            {w('Add listing', 'फसल जोड़ें', 'ਫ਼ਸਲ ਜੋੜੋ')}
-          </button>
-        </>
+        activeTab === 'listings' && (
+          <>
+            <button
+              className="chip"
+              onClick={() => {
+                setModal({ bulk: true });
+              }}
+            >
+              <Upload size={16} />
+              {w('Import CSV', 'CSV आयात', 'CSV ਆਯਾਤ')}
+            </button>
+            <button
+              className="action"
+              onClick={() => {
+                setModal({});
+              }}
+            >
+              <PlusCircle size={17} />
+              {w('Add listing', 'फसल जोड़ें', 'ਫ਼ਸਲ ਜੋੜੋ')}
+            </button>
+          </>
+        )
       }
     >
       <Toast toast={toast} onClose={() => setToast(null)} />
       {error && <p role="alert">{error}</p>}
-      {data ? (
+      {ready ? (
         <>
           {activeTab === 'listings' && (
             <>
@@ -142,33 +149,12 @@ export default function FarmerDashboard() {
                     w('Stock value', 'स्टॉक मूल्य', 'ਸਟਾਕ ਮੁੱਲ'),
                     money(available.reduce((n, l) => n + l.quantityKg * l.pricePerKg, 0)),
                   ],
-                  [tabs[1][1], totalCount],
+                  [
+                    w('Low stock', 'कम स्टॉक', 'ਘੱਟ ਸਟਾਕ'),
+                    available.filter((l) => stockState(l) === 'Low stock').length,
+                  ],
                 ]}
               />
-              <div className="row wrap">
-                {['Low stock', 'Sold out', 'Hidden'].map((x) => {
-                  const n = listings.filter((l) => stockState(l) === x).length;
-                  return (
-                    n > 0 && (
-                      <button
-                        key={x}
-                        className="chip danger"
-                        onClick={() => {
-                          select('listings');
-                          setFilter(x);
-                        }}
-                      >
-                        {x === 'Low stock'
-                          ? w(x, 'कम स्टॉक', 'ਘੱਟ ਸਟਾਕ')
-                          : x === 'Sold out'
-                            ? w(x, 'बिक चुका', 'ਵਿਕ ਗਿਆ')
-                            : w(x, 'छिपी हुई', 'ਲੁਕਿਆ ਹੋਇਆ')}{' '}
-                        · {n} →
-                      </button>
-                    )
-                  );
-                })}
-              </div>
             </>
           )}
           {activeTab === 'listings' && (
@@ -192,23 +178,11 @@ export default function FarmerDashboard() {
                 </div>
               )}
               {orders.length === 0 ? (
-                <div className="bg-[#FDFBF7] border-3 border-[#2A1F16] p-12 text-center max-w-md mx-auto space-y-4 rounded-md shadow-hard">
-                  <Clock className="w-12 h-12 text-[#7A6652] mx-auto" />
-                  <h3 className="font-display text-xl font-bold text-[#2A1F16]">
-                    No Orders Received Yet
-                  </h3>
-                  <p className="text-sm text-[#4E3C2D]">
-                    When buyers place orders for your produce, they will appear here with delivery
-                    details and instant status progression.
-                  </p>
-                </div>
+                <p className="notice">No orders yet.</p>
               ) : (
                 <div className="space-y-5">
                   {orders.map((order) => (
-                    <div
-                      key={order._id}
-                      className="bg-[#FDFBF7] border-3 border-[#2A1F16] p-6 space-y-5 rounded-md shadow-hard"
-                    >
+                    <div key={order._id} className="panel farmOrder space-y-4">
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b-2 border-[#2A1F16]/15">
                         <div>
                           <div className="flex flex-wrap items-center gap-2 flex-wrap">
@@ -217,7 +191,10 @@ export default function FarmerDashboard() {
                               {order.variety || order.listingId?.variety || 'Produce'})
                             </h4>
                             <StatusBadge type="order" status={order.status} />
-                            <StatusBadge type="payment" status={order.paymentStatus} />
+                            {order.refund?.status !== 'received' &&
+                              (order.status !== 'cancelled' || order.paymentStatus === 'paid') && (
+                                <StatusBadge type="payment" status={order.paymentStatus} />
+                              )}
                           </div>
                           <p className="text-xs text-[#7A6652] mt-1 font-mono font-medium">
                             Order #{order._id.slice(-6).toUpperCase()} • Placed on{' '}
@@ -231,7 +208,7 @@ export default function FarmerDashboard() {
 
                         <div className="text-left sm:text-right">
                           <p className="font-display text-2xl sm:text-3xl font-black text-[#2A1F16]">
-                            ₹{order.totalAmount}
+                            {money(order.totalAmount)}
                           </p>
                           <p className="text-sm text-[#4E3C2D] font-mono font-bold">
                             {order.quantityKg} kg @ ₹{order.agreedPrice}/kg
@@ -239,36 +216,35 @@ export default function FarmerDashboard() {
                         </div>
                       </div>
 
-                      {/* Buyer & Delivery Details */}
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs bg-[#F6EEDC] p-4 rounded-md border-2 border-[#2A1F16] shadow-hard-sm text-[#2A1F16]">
-                        <div>
-                          <p className="text-[#7A6652] font-bold mb-0.5 font-mono uppercase tracking-wider">
-                            Buyer Contact
-                          </p>
-                          <p className="font-bold text-[#2A1F16] text-sm">
-                            {order.buyerId?.name || 'Verified Buyer'}
-                          </p>
-                          <p className="text-[#4E3C2D] mt-0.5 font-medium">
-                            📞{' '}
-                            {order.deliveryAddress?.contactPhone ||
-                              order.buyerId?.phone ||
-                              'Unavailable'}
-                          </p>
+                      <details className="orderNotes">
+                        <summary>Buyer and delivery details</summary>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs bg-[#F6EEDC] p-4 rounded-md border-2 border-[#2A1F16] shadow-hard-sm text-[#2A1F16]">
+                          <div>
+                            <p className="text-[#7A6652] font-bold mb-0.5 font-mono uppercase tracking-wider">
+                              Buyer Contact
+                            </p>
+                            <p className="font-bold text-[#2A1F16] text-sm">
+                              {order.buyerId?.name || 'Buyer'}
+                            </p>
+                            <p className="text-[#4E3C2D] mt-0.5 font-medium">
+                              Phone{' '}
+                              {order.deliveryAddress?.contactPhone ||
+                                order.buyerId?.phone ||
+                                'Unavailable'}
+                            </p>
+                          </div>
+                          <div>
+                            <p className="text-[#7A6652] font-bold mb-0.5 font-mono uppercase tracking-wider">
+                              Delivery Destination
+                            </p>
+                            <p className="text-[#2A1F16] font-medium">
+                              {order.deliveryAddress?.street}, {order.deliveryAddress?.district},{' '}
+                              {order.deliveryAddress?.state} - {order.deliveryAddress?.pincode}
+                            </p>
+                            <p className="text-[#3E6B2E] mt-1 font-bold">{order.paymentMethod}</p>
+                          </div>
                         </div>
-                        <div>
-                          <p className="text-[#7A6652] font-bold mb-0.5 font-mono uppercase tracking-wider">
-                            Delivery Destination
-                          </p>
-                          <p className="text-[#2A1F16] font-medium">
-                            {order.deliveryAddress?.street}, {order.deliveryAddress?.district},{' '}
-                            {order.deliveryAddress?.state} - {order.deliveryAddress?.pincode}
-                          </p>
-                          <p className="text-[#3E6B2E] mt-1 font-bold">
-                            Payment Method: {order.paymentMethod}
-                          </p>
-                        </div>
-                      </div>
-
+                      </details>
                       {order.refund?.status && (
                         <div className="panel">
                           <b>Refund {order.refund.status}</b>
@@ -319,14 +295,19 @@ export default function FarmerDashboard() {
                       <OnlinePayment order={order} refresh={loadData} />
                       <Dispute order={order} refresh={loadData} />
                       <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-                        <div className="text-xs text-[#4E3C2D] font-medium">
-                          Latest Timeline:{' '}
-                          <em className="text-[#2A1F16] font-semibold">
-                            {order.timeline?.[order.timeline.length - 1]?.note ||
-                              'Order recorded in mandi'}
-                          </em>
-                        </div>
-
+                        {order.timeline?.length > 0 && (
+                          <details className="orderNotes">
+                            <summary>Order history</summary>
+                            {order.timeline.map((e, i) => (
+                              <p key={i}>
+                                {new Date(e.timestamp).toLocaleString('en-IN', {
+                                  timeZone: 'Asia/Kolkata',
+                                })}{' '}
+                                · {e.note}
+                              </p>
+                            ))}
+                          </details>
+                        )}
                         <div className="flex flex-wrap items-center gap-2">
                           {order.status === 'pending' && (
                             <>
@@ -401,7 +382,7 @@ export default function FarmerDashboard() {
           )}
         </>
       ) : (
-        !error && <p role="status">Loading farm…</p>
+        !reporting && !error && <p role="status">Loading…</p>
       )}
       {['analytics', 'payments', 'feedback'].includes(activeTab) && (
         <Report key={activeTab} mode={activeTab} report={report} />

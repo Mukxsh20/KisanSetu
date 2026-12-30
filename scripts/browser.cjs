@@ -32,6 +32,34 @@ async function check() {
     page.on('pageerror', (e) => errors.push(e.message));
     const click = (name) =>
       page.getByText(name, { exact: true }).filter({ visible: true }).first().click();
+    const requests = [];
+    page.on('request', (r) => {
+      const path = new URL(r.url()).pathname;
+      if (path.startsWith('/api/')) requests.push(path);
+    });
+    async function dashboardCheck(role) {
+      await page.waitForLoadState('networkidle');
+      const paths = requests.splice(0).filter((p) => !p.startsWith('/api/auth/'));
+      console.log(role, paths);
+      assert.deepEqual(paths, [
+        {
+          farmer: '/api/listings/farmer/mine',
+          buyer: '/api/orders/mine',
+          admin: '/api/admin/stats',
+        }[role],
+      ]);
+      for (const width of [320, 375, 768, 1440]) {
+        await page.setViewportSize({ width, height: 850 });
+        if (width === 375 && process.env.DASHBOARD_PREVIEW_DIR)
+          await page.screenshot({
+            path: path.join(process.env.DASHBOARD_PREVIEW_DIR, role + '.png'),
+          });
+        assert.ok(
+          await page.evaluate(() => document.body.scrollWidth <= innerWidth),
+          role + ' overflow at ' + width,
+        );
+      }
+    }
     async function audit(name) {
       await page.addScriptTag({ path: require.resolve('axe-core/axe.min.js') });
       const results = await page.evaluate(async () => {
@@ -151,9 +179,11 @@ async function check() {
     await audit('checkout');
     await click('Place order');
     await audit('order confirmation');
+    requests.length = 0;
     await click('Track orders');
     await page.getByText('Download record', { exact: true }).first().waitFor();
     await page.setViewportSize({ width: 1440, height: 920 });
+    await dashboardCheck('buyer');
     await audit('orders');
     const download = page.waitForEvent('download');
     await click('Download record');
@@ -165,6 +195,7 @@ async function check() {
       ['farmer', '9876543210', 'password123'],
       ['admin', '9999999999', 'admin123'],
     ]) {
+      requests.length = 0;
       await page.context().clearCookies();
       await page.goto(base + '/login');
       await page.fill('#username', phone);
@@ -172,7 +203,38 @@ async function check() {
       await page.click('form button[type=submit]');
       await page.waitForURL('**/' + role + '/dashboard');
       await page.locator('.deskMetrics').first().waitFor();
+      await dashboardCheck(role);
       await audit(role);
+      await page.setViewportSize({ width: 375, height: 850 });
+      const section = page.locator('.deskPicker');
+      await section.selectOption(role === 'admin' ? 'farmers' : 'orders');
+      await page.waitForLoadState('networkidle');
+      await audit(role + ' queue');
+      await page
+        .locator(role === 'farmer' ? '.farmOrder' : 'input[aria-label="Search records"]')
+        .first()
+        .waitFor();
+      assert.ok(!requests.includes('/api/desk/report'));
+      assert.ok(!requests.includes('/api/admin/stats'));
+      await section.selectOption(role === 'admin' ? 'sales' : 'analytics');
+      await page.locator('.deskFilters input[type=date]').first().waitFor();
+      await page.waitForLoadState('networkidle');
+      await audit(role + ' sales');
+      assert.equal(requests.filter((p) => p === '/api/desk/report').length, 1);
+      const exportMenu = page.locator('.exports select').first();
+      if (await exportMenu.isEnabled()) {
+        const file = page.waitForEvent('download');
+        await exportMenu.selectOption(role === 'admin' ? 'xlsx' : 'csv');
+        assert.match((await file).suggestedFilename(), role === 'admin' ? /\.xlsx$/ : /\.csv$/);
+      }
+      if (role === 'farmer') {
+        await section.selectOption('payments');
+        await page.waitForLoadState('networkidle');
+        await section.selectOption('feedback');
+        await page.waitForLoadState('networkidle');
+        assert.equal(requests.filter((p) => p === '/api/desk/report').length, 1);
+      }
+      await page.setViewportSize({ width: 1440, height: 920 });
     }
     const times = [];
     for (let i = 0; i < 12; i++) {

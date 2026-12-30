@@ -18,28 +18,28 @@ export default function StatusBadge({ type = 'order', status }) {
         return (
           <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-bold bg-turmeric-light text-soil border border-turmeric-dark">
             <Clock className="w-3.5 h-3.5 text-soil" />
-            Pending Confirmation
+            Pending
           </span>
         );
       case 'confirmed':
         return (
           <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-bold bg-kraft-light text-soil border border-soil">
             <CheckCircle2 className="w-3.5 h-3.5 text-paddy" />
-            Order Confirmed
+            Confirmed
           </span>
         );
       case 'in_transit':
         return (
           <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-bold bg-turmeric text-soil border border-soil shadow-sm">
             <Truck className="w-3.5 h-3.5 text-soil" />
-            In Transit (Farm Gate)
+            In transit
           </span>
         );
       case 'delivered':
         return (
           <span className="stamp-paddy text-xs">
             <PackageCheck className="w-3.5 h-3.5 text-paddy" />
-            Delivered Successfully
+            Delivered
           </span>
         );
       case 'cancelled':
@@ -85,12 +85,12 @@ export default function StatusBadge({ type = 'order', status }) {
     return status === 'paid' ? (
       <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-bold bg-paddy-light text-paddy border border-paddy">
         <CreditCard className="w-3.5 h-3.5 text-paddy" />
-        Payment Settled (Direct)
+        Paid
       </span>
     ) : (
       <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-bold bg-turmeric-light text-soil border border-turmeric-dark">
         <Clock className="w-3.5 h-3.5 text-soil" />
-        Payment Pending
+        Unpaid
       </span>
     );
   }

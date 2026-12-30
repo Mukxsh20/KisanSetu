@@ -474,23 +474,28 @@ export function Inventory({ rows, user, modal, setModal, finish, filter, setFilt
           >
             <option value="">{w('All listings', 'सभी फसलें', 'ਸਾਰੀਆਂ ਫ਼ਸਲਾਂ')}</option>
             {['Available', 'Low stock', 'Sold out', 'Scheduled', 'Paused', 'Hidden'].map((x) => (
-              <option key={x}>{x}</option>
+              <option key={x} value={x}>
+                {x} ({rows.filter((l) => stockState(l) === x).length})
+              </option>
             ))}
           </select>
         </div>
         <Export
           name="inventory"
-          rows={list.map((l) => ({
-            ID: l._id,
-            Crop: l.crop,
-            Variety: l.variety,
-            Kg: l.quantityKg,
-            'INR per kg': l.pricePerKg,
-            Status: stockState(l),
-            Harvest: dateInput(l.harvestDate),
-            'Publish IST': scheduled(l.availableFrom),
-            Threshold: l.lowStockKg ?? 10,
-          }))}
+          count={list.length}
+          rows={() =>
+            list.map((l) => ({
+              ID: l._id,
+              Crop: l.crop,
+              Variety: l.variety,
+              Kg: l.quantityKg,
+              'INR per kg': l.pricePerKg,
+              Status: stockState(l),
+              Harvest: dateInput(l.harvestDate),
+              'Publish IST': scheduled(l.availableFrom),
+              Threshold: l.lowStockKg ?? 10,
+            }))
+          }
         />
       </div>
       {error && <p role="alert">{error}</p>}
@@ -504,7 +509,7 @@ export function Inventory({ rows, user, modal, setModal, finish, filter, setFilt
           <div className="row stock">
             <div className="photo">
               {l.images?.length ? (
-                <img alt="" src={imageUrl(l.images[0])} />
+                <img loading="lazy" alt="" src={imageUrl(l.images[0])} />
               ) : (
                 <Crop category={l.category} />
               )}

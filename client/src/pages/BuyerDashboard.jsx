@@ -2,7 +2,7 @@ import OnlinePayment from '../components/OnlinePayment';
 import Dispute from '../components/Dispute';
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { RefreshCw, MapPin, Heart, Download } from 'lucide-react';
+import { RefreshCw, Download } from 'lucide-react';
 import { ordersApi } from '../api/client';
 import { useMarket, Dialog } from '../components/Market';
 import { AddressText } from '../components/AddressBook';
@@ -116,14 +116,16 @@ function Purchase({ order: o, refresh }) {
         </small>
         <div className="row">
           <StatusBadge type="order" status={o.status} />
-          <StatusBadge type="payment" status={o.paymentStatus} />
+          {refund !== 'received' && (o.status !== 'cancelled' || o.paymentStatus === 'paid') && (
+            <StatusBadge type="payment" status={o.paymentStatus} />
+          )}
         </div>
       </div>
-      <div className="row between">
+      <div className="row between purchaseInfo">
         <div className="row">
           <div className="photo orderPhoto">
             {listing?.images?.[0] ? (
-              <img src={imageUrl(listing.images[0])} alt="" />
+              <img loading="lazy" src={imageUrl(listing.images[0])} alt="" />
             ) : (
               <Crop category={listing?.category} />
             )}
@@ -146,19 +148,6 @@ function Purchase({ order: o, refresh }) {
           </small>
         </div>
       </div>
-      {stage >= 0 && (
-        <ol aria-label="Delivery progress" className="statusLine">
-          {stages.map((s, i) => (
-            <li
-              key={s}
-              className={i <= stage ? 'reached' : ''}
-              aria-current={i === stage ? 'step' : undefined}
-            >
-              {s.replace('_', ' ')}
-            </li>
-          ))}
-        </ol>
-      )}
       {o.deliveryDays && stage >= 0 && !delivered && (
         <p>
           Estimated delivery by {date(new Date(o.createdAt).getTime() + o.deliveryDays * 86400000)}
@@ -175,7 +164,21 @@ function Purchase({ order: o, refresh }) {
       <OnlinePayment buyer order={o} refresh={refresh} />
       <Dispute order={o} refresh={refresh} />
       <details>
-        <summary>Delivery details and tracking history</summary>
+        <summary>Delivery and tracking</summary>
+        {stage >= 0 && (
+          <ol aria-label="Delivery progress" className="statusLine">
+            {stages.map((s, i) => (
+              <li
+                key={s}
+                className={i <= stage ? 'reached' : ''}
+                aria-current={i === stage ? 'step' : undefined}
+              >
+                {s.replace('_', ' ')}
+              </li>
+            ))}
+          </ol>
+        )}
+
         {o.origin?.district && (
           <p>
             Origin · {o.origin.district}, {o.origin.state} · {o.origin.farmingType}
@@ -288,18 +291,21 @@ export default function BuyerDashboard() {
   const [status, filter] = useState('all'),
     [page, go] = useState(1),
     [data, set] = useState(null),
+    [summary, updateSummary] = useState(null),
     [error, warn] = useState(''),
     [tick, reload] = useState(0);
   function refresh() {
     reload((n) => n + 1);
   }
   useEffect(() => {
+    const controller = new AbortController();
     let active = true;
     ordersApi
-      .getMyOrders({ status, page, limit: 10 })
+      .getMyOrders({ status, page, limit: 10 }, controller.signal)
       .then((r) => {
         if (active) {
           set(r.data);
+          updateSummary(r.data.summary || {});
           warn('');
         }
       })
@@ -308,35 +314,37 @@ export default function BuyerDashboard() {
       });
     return () => {
       active = false;
+      controller.abort();
     };
   }, [status, page, tick]);
   useEffect(() => {
-    const timer = setInterval(() => {
+    if (
+      !data?.summary?.active &&
+      !data?.orders.some((o) => o.refund?.status === 'requested' || o.dispute?.status === 'open')
+    )
+      return;
+    const timer = setTimeout(() => {
       if (!document.hidden) refresh();
     }, 30000);
-    return () => clearInterval(timer);
-  }, []);
-  const summary = data?.summary || {};
+    const resume = () => {
+      if (!document.hidden) refresh();
+    };
+    document.addEventListener('visibilitychange', resume);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', resume);
+    };
+  }, [data]);
+
   return (
     <div className="shell shopping history">
       <div className="row between">
         <h1>My orders</h1>
-        <button className="chip" onClick={refresh}>
-          <RefreshCw size={16} />
-          Refresh
+        <button className="icon" aria-label="Refresh orders" onClick={refresh}>
+          <RefreshCw size={18} />
         </button>
       </div>
-      <div className="row wrap heading">
-        <Link className="chip" to="/wishlist">
-          <Heart size={16} />
-          Wishlist
-        </Link>
-        <Link className="chip" to="/addresses">
-          <MapPin size={16} />
-          Addresses
-        </Link>
-      </div>
-      {data && (
+      {summary && (
         <div className="metrics">
           {[
             ['Purchases', summary.purchases || 0],
@@ -351,23 +359,25 @@ export default function BuyerDashboard() {
           ))}
         </div>
       )}
-      <div className="row tabs">
-        {['all', ...stages, 'cancelled'].map((s) => (
-          <button
-            key={s}
-            aria-pressed={s === status}
-            className="chip"
-            onClick={() => {
-              filter(s);
-              go(1);
-              set(null);
-              refresh();
-            }}
-          >
-            {s.replace('_', ' ')}
-          </button>
-        ))}
-      </div>
+      <label className="orderFilter">
+        Order status
+        <select
+          className="field"
+          value={status}
+          onChange={(e) => {
+            filter(e.target.value);
+            go(1);
+            set(null);
+            warn('');
+          }}
+        >
+          {['all', ...stages, 'cancelled'].map((s) => (
+            <option key={s} value={s}>
+              {s === 'all' ? 'All orders' : s[0].toUpperCase() + s.slice(1).replace('_', ' ')}
+            </option>
+          ))}
+        </select>
+      </label>
       {error ? (
         <p role="alert">{error}</p>
       ) : !data ? (
@@ -386,11 +396,23 @@ export default function BuyerDashboard() {
       )}
       {data?.totalPages > 1 && (
         <div className="row pages">
-          <button disabled={page === 1} onClick={() => go(page - 1)}>
+          <button
+            disabled={page === 1}
+            onClick={() => {
+              set(null);
+              go(page - 1);
+            }}
+          >
             Previous
           </button>
           {page} / {data.totalPages}
-          <button disabled={page === data.totalPages} onClick={() => go(page + 1)}>
+          <button
+            disabled={page === data.totalPages}
+            onClick={() => {
+              set(null);
+              go(page + 1);
+            }}
+          >
             Next
           </button>
         </div>

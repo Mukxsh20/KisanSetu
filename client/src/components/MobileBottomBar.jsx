@@ -28,11 +28,13 @@ export default function MobileBottomBar() {
           {title}
         </Link>
       ))}
-      <Link to="/basket">
-        <ShoppingBasket />
-        {w('Basket', 'टोकरी', 'ਟੋਕਰੀ')}
-        {cart.length ? ' (' + cart.length + ')' : ''}
-      </Link>
+      {!['/farmer/dashboard', '/admin/dashboard'].includes(pathname) && (
+        <Link to="/basket">
+          <ShoppingBasket />
+          {w('Basket', 'टोकरी', 'ਟੋਕਰੀ')}
+          {cart.length ? ' (' + cart.length + ')' : ''}
+        </Link>
+      )}
     </nav>
   );
 }

@@ -40,7 +40,7 @@ export const listingsApi = {
       headers: { 'Content-Type': 'multipart/form-data' },
     }),
   deleteListing: (id) => api.delete(`/listings/${id}`),
-  getMyListings: () => api.get('/listings/farmer/mine'),
+  getMyListings: (signal) => api.get('/listings/farmer/mine', { signal }),
 };
 
 export const shoppingApi = {
@@ -54,7 +54,7 @@ export const ordersApi = {
   cancel: (id) => api.post('/orders/' + id + '/cancel'),
   refund: (id, data) => api.post('/orders/' + id + '/refund', data),
   createOrder: (data, key) => api.post('/orders', data, { headers: { 'Idempotency-Key': key } }),
-  getMyOrders: (params) => api.get('/orders/mine', { params }),
+  getMyOrders: (params, signal) => api.get('/orders/mine', { params, signal }),
   getOrderById: (id) => api.get(`/orders/${id}`),
   review: (id, data) => api.post('/orders/' + id + '/review', data),
   updateStatus: (id, data) => api.patch(`/orders/${id}/status`, data),
@@ -66,7 +66,7 @@ export const adminApi = {
   verifyFarmer: (id, data) => api.patch(`/admin/farmers/${id}/verify`, data),
   getFlaggedListings: () => api.get('/admin/flagged-listings'),
   unflagListing: (id) => api.patch(`/admin/listings/${id}/unflag`),
-  getStats: () => api.get('/admin/stats'),
+  getStats: (signal) => api.get('/admin/stats', { signal }),
 };
 
 const trendCache = new Map();
@@ -107,8 +107,8 @@ export const trendsApi = {
 export default api;
 
 export const deskApi = {
-  report: (params) => api.get('/desk/report', { params }),
-  queue: (kind, params) => api.get('/desk/queue/' + kind, { params }),
+  report: (params, signal) => api.get('/desk/report', { params, signal }),
+  queue: (kind, params, signal) => api.get('/desk/queue/' + kind, { params, signal }),
   decide: (kind, id, action, reason) => api.patch('/desk/' + kind + '/' + id, { action, reason }),
   dispute: (id, reason) => api.post('/desk/orders/' + id + '/dispute', { reason }),
   edit: (id, fields) => api.put('/listings/' + id, fields),

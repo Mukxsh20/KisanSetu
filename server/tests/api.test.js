@@ -292,6 +292,14 @@ test('Checkout, stock, permissions, cancellations and payment remain consistent'
   const winner = responses[0].status === 201 ? 'one' : 'two';
   const { order } = await responses.find((r) => r.status === 201).json();
   assert.equal(order.totalAmount, 81.25);
+  for (const cookie of [buyer, seller]) {
+    const all = await (await request('orders/mine?limit=1', { cookie })).json();
+    const pending = await (await request('orders/mine?status=pending&limit=1', { cookie })).json();
+    assert.equal(all.totalCount, all.summary.purchases);
+    assert.deepEqual(pending.summary, all.summary);
+    assert.ok(pending.totalCount >= 1 && pending.totalCount <= all.totalCount);
+    assert.equal(pending.orders[0].status, 'pending');
+  }
   assert.equal(order.deliveryDays, 3);
   const review = (cookie) =>
     request('orders/' + order._id + '/review', {

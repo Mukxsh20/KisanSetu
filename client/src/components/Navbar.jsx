@@ -18,6 +18,7 @@ export default function Navbar() {
     { lang, setLang, t } = useLanguage(),
     { cart, drops } = useMarket(),
     { pathname, hash } = useLocation();
+  const onDashboard = user && pathname === dashboard(user);
   const navigate = useNavigate(),
     [menu, set] = useState(false);
   return (
@@ -45,7 +46,9 @@ export default function Navbar() {
                 <option value="pa">ਪੰਜਾਬੀ</option>
               </select>
             </label>
-            {!['/basket', '/checkout'].includes(pathname) && (
+            {!['/basket', '/checkout', '/farmer/dashboard', '/admin/dashboard'].includes(
+              pathname,
+            ) && (
               <Link
                 className="icon basket"
                 to="/basket"
@@ -58,12 +61,12 @@ export default function Navbar() {
             {user ? (
               <button
                 className="action"
-                aria-label={t.dashboard}
+                aria-label={onDashboard ? 'Account' : t.dashboard}
                 aria-haspopup="dialog"
                 onClick={() => set(true)}
               >
                 <UserRound />
-                <span>{t.dashboard}</span>
+                <span>{onDashboard ? 'Account' : t.dashboard}</span>
               </button>
             ) : ['/login', '/register'].includes(pathname) ? null : (
               <Link className="action" to="/login">
@@ -86,9 +89,11 @@ export default function Navbar() {
       )}
       {menu && user && (
         <Dialog title={user.name} close={() => set(false)}>
-          <Link to={dashboard(user)} className="action" onClick={() => set(false)}>
-            {t.dashboard}
-          </Link>
+          {!onDashboard && (
+            <Link to={dashboard(user)} className="action" onClick={() => set(false)}>
+              {t.dashboard}
+            </Link>
+          )}
           {['buyer', 'consumer'].includes(user.role) && (
             <>
               <Link className="chip" to="/wishlist" onClick={() => set(false)}>

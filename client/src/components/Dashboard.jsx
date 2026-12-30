@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Download, FileSpreadsheet, RefreshCw } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import { deskApi } from '../api/client';
 import { useWords } from './Market';
 import './dashboard.css';
@@ -18,9 +18,9 @@ export function Dashboard({ title, subtitle, tools, tabs, tab, select, refresh, 
       <div className="row between wrap deskHead">
         <div>
           <h1>{title}</h1>
-          <p>{subtitle}</p>
+          {subtitle && <p>{subtitle}</p>}
         </div>
-        <div className="row wrap">
+        <div className="row wrap deskTools">
           {tools}
           <button
             className="icon"
@@ -32,6 +32,18 @@ export function Dashboard({ title, subtitle, tools, tabs, tab, select, refresh, 
           </button>
         </div>
       </div>
+      <select
+        className="field deskPicker"
+        aria-label="Dashboard section"
+        value={tab}
+        onChange={(e) => select(e.target.value)}
+      >
+        {tabs.map(([id, name]) => (
+          <option key={id} value={id}>
+            {name}
+          </option>
+        ))}
+      </select>
       <nav className="deskTabs" aria-label="Dashboard sections">
         {tabs.map(([id, name, Icon, count]) => (
           <button
@@ -69,15 +81,16 @@ export function csvFile(name, text) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
-export function Export({ rows, name }) {
+export function Export({ rows, name, count = rows.length }) {
   const [error, warn] = useState(''),
     [busy, wait] = useState(false);
   async function download(excel) {
     wait(true);
     warn('');
     try {
-      const fields = Object.keys(rows[0]);
-      const values = rows.map((r) => fields.map((f) => r[f] ?? ''));
+      const records = typeof rows === 'function' ? rows() : rows;
+      const fields = Object.keys(records[0]);
+      const values = records.map((r) => fields.map((f) => r[f] ?? ''));
       if (excel) {
         const { default: write } = await import('write-excel-file/browser');
         const header = fields.map((value) => ({
@@ -112,15 +125,22 @@ export function Export({ rows, name }) {
     }
   }
   return (
-    <div className="row wrap exports">
-      <button className="chip" disabled={!rows.length || busy} onClick={() => download(false)}>
-        <Download size={16} />
-        CSV
-      </button>
-      <button className="chip" disabled={!rows.length || busy} onClick={() => download(true)}>
-        <FileSpreadsheet size={16} />
-        Excel
-      </button>
+    <div className="exports">
+      <select
+        className="field"
+        aria-label="Export format"
+        value=""
+        disabled={!count || busy}
+        onChange={(e) => {
+          if (e.target.value) download(e.target.value === 'xlsx');
+        }}
+      >
+        <option disabled value="">
+          {busy ? 'Preparing…' : 'Export'}
+        </option>
+        <option value="csv">CSV</option>
+        <option value="xlsx">Excel</option>
+      </select>
       {error && <span role="alert">{error}</span>}
     </div>
   );
@@ -161,18 +181,20 @@ function Breakdown({ title, items, volume = false }) {
     </div>
   );
 }
-export function useReport(tick) {
+export function useReport(tick, enabled) {
   const [range, setRange] = useState({}),
     [rows, set] = useState([]),
     [loading, wait] = useState(true),
     [error, warn] = useState('');
   useEffect(() => {
+    if (!enabled) return;
+    const controller = new AbortController();
     let active = true;
     wait(true);
     warn('');
     set([]);
     deskApi
-      .report(range)
+      .report(range, controller.signal)
       .then((r) => {
         if (active) set(r.data.rows);
       })
@@ -184,8 +206,9 @@ export function useReport(tick) {
       });
     return () => {
       active = false;
+      controller.abort();
     };
-  }, [range, tick]);
+  }, [range, tick, enabled]);
   return { range, setRange, rows, loading, error };
 }
 export function Report({ report, mode = 'analytics' }) {
@@ -213,26 +236,27 @@ export function Report({ report, mode = 'analytics' }) {
     : payments
       ? selected.filter((r) => r.payment === 'paid' || r.status === 'delivered')
       : selected;
-  const records = lines.map((r) => ({
-    ID: r.id,
-    Date: day(r.created),
-    Crop: r.crop,
-    District: r.district,
-    State: r.state,
-    Kg: r.kg,
-    'Order INR': r.value,
-    'Grower district': r.origin?.district,
-    'AGMARKNET INR/kg': r.origin?.mandiPrice,
-    'Trading date': day(r.origin?.mandiDate),
-    'Delivery INR': r.delivery ?? 'By agreement',
-    Status: r.status,
-    Method: r.method,
-    Payment: r.payment,
-    'Confirmed on': day(r.paidAt),
-    Refund: r.refund,
-    Rating: r.rating,
-    Comment: r.comment,
-  }));
+  const records = () =>
+    lines.map((r) => ({
+      ID: r.id,
+      Date: day(r.created),
+      Crop: r.crop,
+      District: r.district,
+      State: r.state,
+      Kg: r.kg,
+      'Order INR': r.value,
+      'Grower district': r.origin?.district,
+      'AGMARKNET INR/kg': r.origin?.mandiPrice,
+      'Trading date': day(r.origin?.mandiDate),
+      'Delivery INR': r.delivery ?? 'By agreement',
+      Status: r.status,
+      Method: r.method,
+      Payment: r.payment,
+      'Confirmed on': day(r.paidAt),
+      Refund: r.refund,
+      Rating: r.rating,
+      Comment: r.comment,
+    }));
   const districts = totals(valid, (r) => r.district + ', ' + r.state);
   const crops = totals(valid, (r) => r.crop);
   const monthOf = (r) => new Date(+new Date(r.created) + 19800000).toISOString().slice(0, 7);
@@ -251,7 +275,7 @@ export function Report({ report, mode = 'analytics' }) {
               ? w('Payment history', 'भुगतान इतिहास', 'ਭੁਗਤਾਨ ਇਤਿਹਾਸ')
               : w('Sales overview', 'बिक्री विवरण', 'ਵਿਕਰੀ ਵੇਰਵਾ')}
         </h2>
-        <Export name={mode} rows={records} />
+        <Export name={mode} rows={records} count={lines.length} />
       </div>
       <div className="row wrap deskFilters">
         <label>
@@ -284,8 +308,9 @@ export function Report({ report, mode = 'analytics' }) {
         </label>
         <button
           className="chip"
+          disabled={!filter && !range.from && !range.to}
           onClick={() => {
-            setRange({});
+            if (range.from || range.to) setRange({});
             change('');
           }}
         >

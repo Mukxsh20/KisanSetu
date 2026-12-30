@@ -188,8 +188,9 @@ const getMyOrders = async (req, res) => {
       filter.buyerId = req.user._id;
     } // Admin sees all
 
-    const [summary] = await Order.aggregate([
-      { $match: filter },
+    // Summary covers all statuses for this account. The page can load concurrently.
+    const summaryQuery = Order.aggregate([
+      { $match: { ...filter } },
       {
         $group: {
           _id: null,
@@ -220,15 +221,19 @@ const getMyOrders = async (req, res) => {
       filter.status = status;
     }
 
-    const totalCount = await Order.countDocuments(filter);
-    const orders = await Order.find(filter)
+    const pageQuery = Order.find(filter)
       .populate('listingId')
       .populate('buyerId', 'username name phone location')
       .populate('farmerId', 'username name phone location verified')
-      .sort({ createdAt: -1 })
+      .sort({ createdAt: -1, _id: -1 })
       .skip(skip)
       .limit(limitNum);
-
+    const [[summary], orders, filteredCount] = await Promise.all([
+      summaryQuery,
+      pageQuery,
+      filter.status ? Order.countDocuments(filter) : null,
+    ]);
+    const totalCount = filteredCount ?? summary?.purchases ?? 0;
     return res.status(200).json({
       success: true,
       summary,
