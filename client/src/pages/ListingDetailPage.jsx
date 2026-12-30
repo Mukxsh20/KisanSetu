@@ -6,7 +6,7 @@ import ListingCard, { imageUrl, Favorite } from '../components/ListingCard';
 import { listingsApi, trendsApi } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 
-const PriceTrendChart = React.lazy(() => import('../components/PriceTrendChart'));
+import PriceTrendChart from '../components/PriceTrendChart';
 
 export default function ListingDetailPage() {
   const location = useLocation();
@@ -282,16 +282,14 @@ function Detail() {
                 : 'Illustrative prices'}
               {mandi?.stale ? ' · Stale report, benchmark estimated.' : ''}
             </p>
-            <React.Suspense fallback={<p role="status">Loading price chart…</p>}>
-              <PriceTrendChart
-                trends={trends}
-                benchmarkPrice={benchmarkPrice}
-                currentPrice={l.pricePerKg}
-                crop={l.crop}
-                district={coverage || l.location.district}
-                fairPriceFloor={Number((benchmarkPrice * 0.7).toFixed(2))}
-              />
-            </React.Suspense>
+            <PriceTrendChart
+              trends={trends}
+              benchmarkPrice={benchmarkPrice}
+              currentPrice={l.pricePerKg}
+              crop={l.crop}
+              district={coverage || l.location.district}
+              fairPriceFloor={Number((benchmarkPrice * 0.7).toFixed(2))}
+            />
           </>
         ) : (
           <p>No historical prices available.</p>

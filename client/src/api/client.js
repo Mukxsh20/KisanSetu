@@ -9,8 +9,21 @@ const api = axios.create({
   },
 });
 
+// Keep public search results only until the next stock or moderation change.
+export const listingPages = new Map();
+let inventoryVersion = 0;
+export const getInventoryVersion = () => inventoryVersion;
+
 api.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    const { method, url } = response.config;
+    if (method !== 'get' && /^\/(listings|orders|admin|payments|auth\/profile)(\/|$)/.test(url)) {
+      inventoryVersion++;
+      listingPages.clear();
+      trendCache.clear();
+    }
+    return response;
+  },
   (error) => {
     if (error.response?.status === 401 && !error.config.url.startsWith('/auth/')) {
       window.dispatchEvent(new Event('session-expired'));

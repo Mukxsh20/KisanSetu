@@ -71,6 +71,10 @@ async function check() {
       ]);
       for (const width of [320, 375, 768, 1440]) {
         await page.setViewportSize({ width, height: 850 });
+        assert.equal(
+          await page.locator('.basket:visible, .bottom a[href="/basket"]:visible').count(),
+          role === 'buyer' ? 1 : 0,
+        );
         if (width === 375 && process.env.DASHBOARD_PREVIEW_DIR)
           await page.screenshot({
             path: path.join(process.env.DASHBOARD_PREVIEW_DIR, role + '.png'),
@@ -175,6 +179,10 @@ async function check() {
     await radius.selectOption('all');
     await page.waitForURL(/radius=all/);
     assert.equal(await radius.inputValue(), 'all');
+    await page.getByLabel('map view', { exact: true }).click();
+    await page.locator('.map .marketPin').first().waitFor();
+    assert.equal(await page.locator('.map .leaflet-overlay-pane path').count(), 0);
+    await page.getByLabel('grid view', { exact: true }).click();
     await page.locator('.product').first().waitFor();
     await page.locator('.market .place').click();
     await click('Clear location');
@@ -184,7 +192,14 @@ async function check() {
     await shoppingCheck('product');
     await audit('product detail');
     await click('Mandi price history');
-    await page.locator('.recharts-area').first().waitFor();
+    await page.locator('.priceGraph svg[role="img"] circle').waitFor();
+    const dates = page.getByRole('slider', { name: 'Price report date' });
+    if (await dates.count()) {
+      await dates.press('Home');
+      assert.equal(await dates.inputValue(), '0');
+      await dates.press('End');
+      assert.equal(await dates.inputValue(), await dates.getAttribute('max'));
+    }
     await shoppingCheck('history');
     await click('Similar produce');
     await page.waitForLoadState('networkidle');

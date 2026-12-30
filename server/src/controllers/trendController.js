@@ -20,51 +20,81 @@ const getPriceTrends = async (req, res) => {
     const startDate = new Date();
     startDate.setMonth(startDate.getMonth() - parseInt(months, 10));
 
-    const official = await PriceHistory.find({
-      ...(state ? { marketKey: key(state, district, crop) } : {}),
-      source: 'mandi_api',
-      ...(state ? { state: literalSearch(state, true) } : {}),
-      feedKey: { $exists: true },
-      crop: literalSearch(crop, true),
-      district: literalSearch(district, true),
-      date: { $gte: startDate },
-    })
-      .sort({ date: 1 })
-      .lean();
-    const latest = official.at(-1);
-    // Fetch price history for the crop and district
-    let history = latest
-      ? official
-      : await PriceHistory.find({
-          source: { $ne: 'mandi_api' },
-          crop: { $regex: literalSearch(crop, true) },
-          district: { $regex: literalSearch(district, true) },
-          date: { $gte: startDate },
-        })
-          .sort({ date: 1 })
-          .lean();
-
-    // If no records found for this district, fallback to all districts for this crop
-    const coverage = history.length ? district : 'All districts';
-    if (history.length === 0) {
-      history = await PriceHistory.find({
-        source: { $ne: 'mandi_api' },
-        crop: { $regex: literalSearch(crop, true) },
+    const loadHistory = async () => {
+      const official = await PriceHistory.find({
+        ...(state ? { marketKey: key(state, district, crop) } : {}),
+        source: 'mandi_api',
+        ...(state ? { state: literalSearch(state, true) } : {}),
+        feedKey: { $exists: true },
+        crop: literalSearch(crop, true),
+        district: literalSearch(district, true),
         date: { $gte: startDate },
       })
-        .sort({ date: -1 })
-        .limit(30)
+        .sort({ date: 1 })
         .lean();
-      history.reverse();
-    }
+      const latest = official.at(-1);
+      // Fetch price history for the crop and district
+      let history = latest
+        ? official
+        : await PriceHistory.find({
+            source: { $ne: 'mandi_api' },
+            crop: { $regex: literalSearch(crop, true) },
+            district: { $regex: literalSearch(district, true) },
+            date: { $gte: startDate },
+          })
+            .sort({ date: 1 })
+            .lean();
 
+      // If no records found for this district, fallback to all districts for this crop
+      const coverage = history.length ? district : 'All districts';
+      if (history.length === 0) {
+        history = await PriceHistory.find({
+          source: { $ne: 'mandi_api' },
+          crop: { $regex: literalSearch(crop, true) },
+          date: { $gte: startDate },
+        })
+          .sort({ date: -1 })
+          .limit(30)
+          .lean();
+        history.reverse();
+      }
+
+      return { history, latest, coverage };
+    };
+    const loadStats = async () =>
+      Listing.aggregate([
+        {
+          $match: {
+            crop: literalSearch(crop, true),
+            'location.district': literalSearch(district, true),
+            ...(state ? { 'location.state': literalSearch(state, true) } : {}),
+            status: 'available',
+            ...(await visible()),
+          },
+        },
+        {
+          $group: {
+            _id: null,
+            count: { $sum: 1 },
+            min: { $min: '$pricePerKg' },
+            max: { $max: '$pricePerKg' },
+            average: { $avg: '$pricePerKg' },
+          },
+        },
+      ]);
+    const [{ history, latest, coverage }, currentBenchmark, [stats]] = await Promise.all([
+      loadHistory(),
+      getDistrictCropBenchmark(crop, district, state),
+      loadStats(),
+    ]);
+    const dateFormat = new Intl.DateTimeFormat('en-IN', {
+      timeZone: 'Asia/Kolkata',
+      month: 'short',
+      day: 'numeric',
+    });
     // Format chart points
     const trendData = history.map((item) => ({
-      date: new Date(item.date).toLocaleDateString('en-IN', {
-        timeZone: 'Asia/Kolkata',
-        month: 'short',
-        day: 'numeric',
-      }),
+      date: dateFormat.format(new Date(item.date)),
       rawDate: item.date,
       avgPrice: item.avgPrice,
       minPrice: item.minPrice || Math.round(item.avgPrice * 0.9),
@@ -72,30 +102,6 @@ const getPriceTrends = async (req, res) => {
       source: item.source,
     }));
 
-    // Current benchmark
-    const currentBenchmark = await getDistrictCropBenchmark(crop, district, state);
-
-    // Live active listings stats for this crop in district
-    const [stats] = await Listing.aggregate([
-      {
-        $match: {
-          crop: literalSearch(crop, true),
-          'location.district': literalSearch(district, true),
-          ...(state ? { 'location.state': literalSearch(state, true) } : {}),
-          status: 'available',
-          ...(await visible()),
-        },
-      },
-      {
-        $group: {
-          _id: null,
-          count: { $sum: 1 },
-          min: { $min: '$pricePerKg' },
-          max: { $max: '$pricePerKg' },
-          average: { $avg: '$pricePerKg' },
-        },
-      },
-    ]);
     return res.status(200).json({
       success: true,
       crop,

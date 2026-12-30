@@ -379,8 +379,3 @@
   font-size: 14px;
   color: var(--muted);
 }
-@media (max-width: 920px) {
-  .bottom:has(> a:last-child:nth-child(3)) {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}

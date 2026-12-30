@@ -235,7 +235,7 @@ export default function ListingsPage() {
                       center={[22, 79]}
                       zoom={coords ? 8 : 5}
                       searchCoords={coords}
-                      maxDistanceKm={Number(get('radius')) || 100}
+                      maxDistanceKm={nearby ? Number(radius) : null}
                     />
                   </Suspense>
                 </div>

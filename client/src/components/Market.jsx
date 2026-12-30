@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Search, X, MapPin, LocateFixed, ArrowRight } from 'lucide-react';
-import { listingsApi, trendsApi } from '../api/client';
+import { listingsApi, trendsApi, listingPages as pages, getInventoryVersion } from '../api/client';
 import { useLanguage } from '../context/LanguageContext';
 import { useShopping } from '../context/useShopping';
 import cities from '../cities.json';
@@ -286,13 +286,13 @@ export function Place() {
     </button>
   );
 }
-const pages = new Map();
 export function useListings(params) {
   const key = JSON.stringify(params);
   const [state, set] = useState({ listings: [], loading: true });
   const [attempt, retry] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
+    const version = getInventoryVersion();
     const cached = pages.get(key);
     if (cached && cached.until > Date.now() && !attempt) {
       set(cached.data);
@@ -304,6 +304,7 @@ export function useListings(params) {
       .then((r) => {
         if (!controller.signal.aborted) {
           set(r.data);
+          if (version !== getInventoryVersion()) return;
           if (pages.size >= 12) pages.delete(pages.keys().next().value);
           pages.set(key, { until: Date.now() + 15000, data: r.data });
         }

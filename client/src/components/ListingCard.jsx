@@ -1,7 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { BadgeCheck, ArrowUpRight, MapPin } from 'lucide-react';
-import { Heart } from 'lucide-react';
+import { Heart, Sprout } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { categories, useMarket } from './Market';
 export const imageUrl = (url) =>
@@ -18,6 +18,16 @@ export function Crop({ category }) {
     />
   );
 }
+export function ProducePhoto({ listing }) {
+  const source = listing?.images?.[0];
+  const [failed, setFailed] = React.useState(null);
+  return source && source !== failed ? (
+    <img loading="lazy" alt="" src={imageUrl(source)} onError={() => setFailed(source)} />
+  ) : (
+    <Sprout aria-hidden="true" size={32} color="var(--green)" strokeWidth={1.5} />
+  );
+}
+
 export function Favorite({ listing, label = false }) {
   const { saved, favorite, ready, busy } = useMarket();
   const { user, isBuyer } = useAuth();
@@ -39,17 +49,12 @@ export function Favorite({ listing, label = false }) {
 import { Delivery } from './RoadComparison';
 export default function ListingCard({ listing: l, comparison }) {
   const farmer = l.farmerId;
-  const [failed, set] = React.useState(false);
   return (
     <div className="productWrap">
       <Favorite listing={l} />
       <Link className="product" to={'/listings/' + l._id}>
         <div className="photo">
-          {!failed && l.images?.length ? (
-            <img loading="lazy" alt="" src={imageUrl(l.images[0])} onError={() => set(true)} />
-          ) : (
-            <Crop category={l.category} />
-          )}
+          <ProducePhoto listing={l} />
           {l.quantityKg <= 10 ? (
             <span>Only {l.quantityKg} kg left</span>
           ) : (

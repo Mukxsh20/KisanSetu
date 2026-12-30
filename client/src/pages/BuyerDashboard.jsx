@@ -6,7 +6,7 @@ import { RefreshCw, Download } from 'lucide-react';
 import { ordersApi } from '../api/client';
 import { useMarket, Dialog } from '../components/Market';
 import { AddressText } from '../components/AddressBook';
-import { Crop, imageUrl } from '../components/ListingCard';
+import { ProducePhoto } from '../components/ListingCard';
 import StatusBadge from '../components/StatusBadge';
 import './shopping.css';
 
@@ -124,11 +124,7 @@ function Purchase({ order: o, refresh }) {
       <div className="row between purchaseInfo">
         <div className="row">
           <div className="photo orderPhoto">
-            {listing?.images?.[0] ? (
-              <img loading="lazy" src={imageUrl(listing.images[0])} alt="" />
-            ) : (
-              <Crop category={listing?.category} />
-            )}
+            <ProducePhoto listing={listing} />
           </div>
           <div>
             <h3>{crop}</h3>

@@ -3,156 +3,113 @@ import React, { useEffect } from 'react';
 import { MapContainer, TileLayer, Marker, Popup, Circle, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import { Link } from 'react-router-dom';
-import { ShieldCheck, MapPin, Scale } from 'lucide-react';
 
-// Fix Leaflet's default icon paths in Vite/Webpack
-delete L.Icon.Default.prototype._getIconUrl;
-L.Icon.Default.mergeOptions({
-  iconRetinaUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon-2x.png',
-  iconUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png',
-  shadowUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png',
-});
-
-// Custom custom marker icons in Mandi colors
-const createCustomIcon = (isVerified, isFlagged) => {
-  const color = isFlagged ? '#C23B22' : isVerified ? '#3E6B2E' : '#E9A319';
+function pin(color, size) {
   return L.divIcon({
-    className: 'custom-map-pin',
-    html: `<div style="background-color: ${color}; width: 26px; height: 26px; border-radius: 6px; border: 2px solid #2A1F16; box-shadow: 2px 2px 0px #2A1F16; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: bold; color: #FDFBF7;">
-             🌾
-           </div>`,
-    iconSize: [26, 26],
-    iconAnchor: [13, 13],
-    popupAnchor: [0, -13],
+    className: 'marketPin',
+    html: `<div style="background:${color};width:100%;height:100%;border:3px solid white;border-radius:50%;box-shadow:0 1px 5px #0008"></div>`,
+    iconSize: [size, size],
+    popupAnchor: [0, -size / 2],
   });
-};
+}
+const buyerIcon = pin('#194fac', 24);
+const verified = pin('#326528', 20);
+const regular = pin('#935508', 20);
+const flagged = pin('#ab3421', 20);
 
-const buyerIcon = L.divIcon({
-  className: 'buyer-map-pin',
-  html: `<div style="background-color: #2A1F16; width: 28px; height: 28px; border-radius: 6px; border: 2px solid #E9A319; box-shadow: 3px 3px 0px #2A1F16; display: flex; align-items: center; justify-content: center; color: white; font-size: 14px;">
-           📍
-         </div>`,
-  iconSize: [28, 28],
-  iconAnchor: [14, 14],
-});
-
-// Component to dynamically re-center map when center coordinates change
-function RecenterMap({ center }) {
+function FitResults({ bounds, zoom }) {
   const map = useMap();
   useEffect(() => {
-    if (center && center.length === 2) {
-      map.setView(center, map.getZoom());
+    const points = JSON.parse(bounds);
+    function fit() {
+      map.invalidateSize({ pan: false });
+      if (points.length)
+        map.fitBounds(points, { padding: [24, 24], maxZoom: Math.max(zoom, 10), animate: false });
     }
-  }, [center, map]);
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(map.getContainer());
+    return () => observer.disconnect();
+  }, [bounds, map, zoom]);
   return null;
 }
 
-export default function GeoMap({
-  listings = [],
-  center = [18.5204, 73.8567], // [lat, lng] (Default Pune)
-  zoom = 7,
-  searchCoords = null, // [lng, lat]
-  maxDistanceKm = null,
-}) {
-  const mapCenter = searchCoords
-    ? [searchCoords[1], searchCoords[0]]
-    : center;
-
+export default function GeoMap({ listings, center, zoom, searchCoords, maxDistanceKm }) {
+  const origin = searchCoords && [searchCoords[1], searchCoords[0]];
+  const farms = listings.filter((item) => {
+    const coords = item.location?.geo?.coordinates;
+    return coords?.length === 2 && coords.every(Number.isFinite);
+  });
+  const points = farms.map((item) => item.location.geo.coordinates.slice().reverse());
+  if (origin) {
+    if (maxDistanceKm) {
+      const area = L.latLng(origin).toBounds(maxDistanceKm * 2000);
+      points.push(area.getNorthEast(), area.getSouthWest());
+    } else points.push(origin);
+  }
   return (
-    <div className="w-full h-full min-h-[420px] rounded-md overflow-hidden border-2 border-soil shadow-hard relative bg-paper">
-      <MapContainer
-        center={mapCenter}
-        zoom={zoom}
-        scrollWheelZoom={false}
-        className="w-full h-full"
-      >
-        <RecenterMap center={mapCenter} />
-
-        {/* OpenStreetMap Standard Tile Layer */}
-        <TileLayer
-          attribution='&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> contributors'
-          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-          maxZoom={19}
-        />
-
-        {/* Buyer Radius Circle if search filter is active */}
-        {searchCoords && (
-          <>
-            <Marker position={[searchCoords[1], searchCoords[0]]} icon={buyerIcon}>
-              <Popup>
-                <div className="text-xs p-1 font-bold text-soil">
-                  <strong>📍 Your Search Center</strong>
-                  {maxDistanceKm && <p className="text-soil-muted">Radius: {maxDistanceKm} km</p>}
-                </div>
-              </Popup>
-            </Marker>
-
-            {maxDistanceKm && (
-              <Circle
-                center={[searchCoords[1], searchCoords[0]]}
-                radius={maxDistanceKm * 1000}
-                pathOptions={{
-                  color: '#2A1F16',
-                  fillColor: '#E9A319',
-                  fillOpacity: 0.15,
-                  weight: 2,
-                  dashArray: '6, 6',
-                }}
-              />
-            )}
-          </>
-        )}
-
-        {/* Listing Farmer Markers */}
-        {listings.map((item) => {
-          const coords = item.location?.geo?.coordinates;
-          if (!coords || coords.length !== 2) return null;
-          const [lng, lat] = coords;
-          const isVerified = item.farmerId?.verified;
-          const isFlagged = item.flagged;
-
-          return (
-            <Marker
-              key={item._id}
-              position={[lat, lng]}
-              icon={createCustomIcon(isVerified, isFlagged)}
-            >
-              <Popup>
-                <div className="p-2 space-y-2 max-w-[200px] text-soil bg-chalk">
-                  <div className="flex items-center justify-between border-b border-soil/20 pb-1">
-                    <span className="text-xs font-bold text-soil font-display">{item.crop}</span>
-                    <span className="text-xs font-black text-paddy">
-                      ₹{item.pricePerKg}/kg
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-soil-muted font-medium truncate">{item.variety}</p>
-
-                  <div className="text-[10px] text-soil space-y-0.5 font-medium">
-                    <p>
-                      👨‍🌾 {item.farmerId?.name || 'Farmer'}{' '}
-                      {isVerified && <span className="text-paddy font-bold">✓ Verified</span>}
-                    </p>
-                    <p>📍 {item.location?.district}, {item.location?.state}</p>
-                    <p>📦 Stock: {item.quantityKg} kg</p>
-                    {item.distanceKm !== undefined && (
-                      <p className="text-chilli font-bold">
-                        🚗 {item.distanceKm} km away
-                      </p>
-                    )}
-                  </div>
-
-                  <Link
-                    to={`/listings/${item._id}`}
-                    className="block text-center text-xs font-bold bg-turmeric hover:bg-turmeric-hover text-soil py-1 px-2 rounded border border-soil shadow-hard-sm mt-2 transition-all"
-                  >
-                    View & Order
-                  </Link>
-                </div>
-              </Popup>
-            </Marker>
-          );
-        })}
-      </MapContainer>
-    </div>
+    <MapContainer
+      center={origin || center}
+      zoom={zoom}
+      scrollWheelZoom={false}
+      className="w-full h-full rounded-xl"
+    >
+      <FitResults bounds={JSON.stringify(points)} zoom={zoom} />
+      <TileLayer
+        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+        url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+        maxZoom={19}
+      />
+      {origin && (
+        <>
+          <Marker title="Search centre" position={origin} icon={buyerIcon}>
+            <Popup>
+              Search centre · {maxDistanceKm ? maxDistanceKm + ' km radius' : 'Pan India'}
+            </Popup>
+          </Marker>
+          {maxDistanceKm && (
+            <Circle
+              center={origin}
+              radius={maxDistanceKm * 1000}
+              pathOptions={{ color: '#194fac', fillOpacity: 0.06, weight: 2, dashArray: '6 6' }}
+            />
+          )}
+        </>
+      )}
+      {farms.map((item) => (
+        <Marker
+          key={item._id}
+          title={item.crop + ' · ' + item.location.district}
+          position={item.location.geo.coordinates.slice().reverse()}
+          icon={item.flagged ? flagged : item.farmerId?.verified ? verified : regular}
+        >
+          <Popup minWidth={150} maxWidth={190} autoPanPadding={[16, 24]}>
+            <div style={{ overflowWrap: 'anywhere', lineHeight: 1.6 }}>
+              <strong>
+                {item.crop} · ₹{item.pricePerKg}/kg
+              </strong>
+              <div>
+                {item.variety} · {item.quantityKg} kg
+              </div>
+              <div>
+                {item.farmerId?.name || 'Farmer'}
+                {item.farmerId?.verified && ' · Verified'}
+              </div>
+              <div>
+                {item.location.district}, {item.location.state}
+              </div>
+              {item.distanceKm != null && <div>{item.distanceKm} km straight line</div>}
+              <Link
+                className="action"
+                style={{ color: 'white', marginTop: 8 }}
+                to={'/listings/' + item._id}
+              >
+                View produce
+              </Link>
+            </div>
+          </Popup>
+        </Marker>
+      ))}
+    </MapContainer>
   );
 }

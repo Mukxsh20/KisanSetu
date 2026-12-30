@@ -1,3 +1,4 @@
+import { useAuth } from '../context/AuthContext';
 import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Home, Store, BarChart3, ShoppingBasket } from 'lucide-react';
@@ -7,6 +8,7 @@ import { useLanguage } from '../context/LanguageContext';
 export default function MobileBottomBar() {
   const { t } = useLanguage(),
     w = useWords();
+  const { user, isBuyer } = useAuth();
   const { cart } = useMarket();
   const { pathname, hash } = useLocation();
   if (pathname.startsWith('/listings/') || ['/checkout', '/basket'].includes(pathname)) return null;
@@ -28,7 +30,7 @@ export default function MobileBottomBar() {
           {title}
         </Link>
       ))}
-      {!['/farmer/dashboard', '/admin/dashboard'].includes(pathname) && (
+      {(!user || isBuyer) && (
         <Link to="/basket">
           <ShoppingBasket />
           {w('Basket', 'टोकरी', 'ਟੋਕਰੀ')}

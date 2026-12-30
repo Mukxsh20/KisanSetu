@@ -102,7 +102,7 @@ test('GET /api/listings with $geoNear calculates distance for buyer in Pune', as
   assert.ok(first.distanceKm <= 200);
 });
 
-test('GET /api/price-trends returns historical time-series for Recharts', async () => {
+test('GET /api/price-trends returns historical price data', async () => {
   const res = await fetch(`${baseUrl}/api/price-trends?crop=Wheat&district=Pune`);
   const data = await res.json();
   assert.strictEqual(res.status, 200);

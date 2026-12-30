@@ -14,7 +14,7 @@ export const Logo = () => (
   </Link>
 );
 export default function Navbar() {
-  const { user, logout } = useAuth(),
+  const { user, isBuyer, logout } = useAuth(),
     { lang, setLang, t } = useLanguage(),
     { cart, drops } = useMarket(),
     { pathname, hash } = useLocation();
@@ -46,9 +46,7 @@ export default function Navbar() {
                 <option value="pa">ਪੰਜਾਬੀ</option>
               </select>
             </label>
-            {!['/basket', '/checkout', '/farmer/dashboard', '/admin/dashboard'].includes(
-              pathname,
-            ) && (
+            {(!user || isBuyer) && !['/basket', '/checkout'].includes(pathname) && (
               <Link
                 className="icon basket"
                 to="/basket"

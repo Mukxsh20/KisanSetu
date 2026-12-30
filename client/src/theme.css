@@ -610,8 +610,7 @@ input[type='checkbox'] {
   min-height: 36px;
 }
 .map {
-  height: 62vh;
-  min-height: 420px;
+  height: clamp(280px, 60svh, 660px);
   margin-top: 22px;
   isolation: isolate;
 }
@@ -1198,6 +1197,11 @@ input[type='checkbox'] {
 .buy .chip[aria-pressed='true']:has(svg) {
   color: #b03e33;
 }
+.productWrap .photo:has(> svg) {
+  aspect-ratio: auto;
+  min-height: 100px;
+  padding-top: 34px;
+}
 .productWrap .photo > span:not(.crop) {
   max-width: calc(100% - 66px);
 }
@@ -1430,7 +1434,9 @@ input[type='checkbox'] {
     display: none;
   }
   .bottom {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
     padding-inline: 4px;
   }
   .bottom > * {

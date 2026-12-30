@@ -23,7 +23,7 @@ See the [release and operations guide](docs/operations.md) for environment setup
    - Uses recent AGMARKNET district rates when available and marks estimates separately.
    - Automatically flags listings priced at least 30% below the benchmark as potential distress sales, surfacing alerts on the Admin Command Center to protect farmers from exploitation.
 
-4. **Transparent Historical Price Trends (Recharts)**:
+4. **Mandi price history**:
    - Interactive 6-month historical time-series charts on produce detail pages showing district averages and fair-price floors.
 
 5. **KYC Verification & Trust Badges**:
@@ -42,7 +42,7 @@ See the [release and operations guide](docs/operations.md) for environment setup
 ```
                                 +-----------------------------------+
                                 |     KisanSetu React Client        |
-                                | (Vite, Tailwind, Recharts, Maps)  |
+                                | (Vite, Tailwind, SVG, Maps     )  |
                                 +-----------------+-----------------+
                                                   |  (REST API / Session)
                                                   v
@@ -67,7 +67,7 @@ See the [release and operations guide](docs/operations.md) for environment setup
 |---|---|---|
 | **Frontend** | React 18, Vite | High performance single-page application |
 | **Styling** | Tailwind CSS, Lucide Icons | Responsive marketplace interface |
-| **Visuals & Charts** | Recharts | Mandi historical price trend area charts |
+| **Visuals & Charts** | SVG | Interactive mandi price history |
 | **Geospatial Maps** | Leaflet, React-Leaflet | Visual radius filter & farmer map markers |
 | **Backend** | Node.js, Express.js | Scalable RESTful API service |
 | **Database** | MongoDB, Mongoose | Geospatial `2dsphere` indexed document store |
