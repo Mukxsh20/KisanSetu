@@ -114,6 +114,14 @@ async function check() {
       .getByText(/No official rates available for Delhi/)
       .waitFor();
     await rates.selectOption('Pune');
+    await page.goto(base + '/checkout?items=demo');
+    await click('Create an account');
+    await click('Sign In');
+    await page.waitForURL('**/login');
+    assert.equal(
+      await page.evaluate(() => history.state.usr.from.pathname),
+      '/checkout?items=demo',
+    );
     await page.goto(base + '/register');
     await click('Buy produce');
     for (const [field, value] of Object.entries({
@@ -257,7 +265,12 @@ async function check() {
     if (await page.getByRole('checkbox').count()) await page.getByRole('checkbox').check();
     await shoppingCheck('checkout');
     await audit('checkout');
+    const refreshedBasket = page.waitForResponse(
+      (r) => r.url().endsWith('/api/shopping') && r.request().method() === 'GET',
+    );
     await click('Place order');
+    await page.getByText('Order placed', { exact: true }).waitFor();
+    assert.equal((await refreshedBasket).status(), 200);
     await audit('order confirmation');
     requests.length = 0;
     await click('Track orders');
@@ -306,9 +319,20 @@ async function check() {
     await click('Place demo order');
     await page.getByText('Demo order placed', { exact: true }).waitFor();
     await click('Track orders');
+    const demoOrder = page.locator('article').filter({ hasText: 'Test order' }).first();
+    await demoOrder.waitFor();
+    assert.doesNotMatch(
+      await demoOrder.innerText(),
+      /Estimated delivery by|Report an issue|Delivery and tracking/,
+    );
+    const record = page.waitForEvent('download');
+    await demoOrder.getByText('Download record').click();
+    const html = await require('node:fs/promises').readFile(await (await record).path(), 'utf8');
+    assert.match(html, /Demo order record/);
+    assert.doesNotMatch(html, /Payment · Demo checkout · pending|contact the grower/);
     await click('Cancel order');
     await click('Yes, cancel order');
-    await page.getByText('Cancelled', { exact: true }).nth(1).waitFor();
+    await demoOrder.getByText('Cancelled', { exact: true }).waitFor();
     await page.setViewportSize({ width: 1440, height: 920 });
     for (const [role, phone, password] of [
       ['farmer', '9876543210', 'password123'],

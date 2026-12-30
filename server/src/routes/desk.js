@@ -28,6 +28,7 @@ router.post(
       {
         _id: req.params.id,
         [role + 'Id']: req.user._id,
+        paymentMethod: { $ne: 'Demo checkout' },
         'dispute.status': { $exists: false },
       },
       {

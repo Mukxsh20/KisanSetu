@@ -15,6 +15,7 @@ const rupees = (value) =>
   '₹' + value.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const date = (value) => new Date(value).toLocaleDateString('en-IN', { dateStyle: 'medium' });
 function receipt(o) {
+  const demo = o.paymentMethod === 'Demo checkout';
   const a = o.deliveryAddress;
   const doc = document.implementation.createHTMLDocument('KisanSetu purchase ' + o._id);
   const style = doc.createElement('style');
@@ -30,7 +31,10 @@ function receipt(o) {
     doc.body.append(node);
   }
   line('b', 'KisanSetu');
-  line('h1', o.paymentStatus === 'paid' ? 'Payment receipt' : 'Purchase record');
+  line(
+    'h1',
+    demo ? 'Demo order record' : o.paymentStatus === 'paid' ? 'Payment receipt' : 'Purchase record',
+  );
   line('p', date(o.createdAt) + ' · #' + o._id);
   line('hr');
   line('p', 'Grower · ' + (o.farmerId?.name || 'Unavailable'));
@@ -57,13 +61,23 @@ function receipt(o) {
   );
   line('strong', 'Order value · ' + rupees(o.totalAmount));
   line('p', 'Status · ' + o.status.replace('_', ' '));
-  line('p', 'Payment · ' + o.paymentMethod + ' · ' + o.paymentStatus);
+  line(
+    'p',
+    demo
+      ? 'No payment or delivery. This is a test order.'
+      : 'Payment · ' + o.paymentMethod + ' · ' + o.paymentStatus,
+  );
   if (o.paidAt) line('p', 'Receipt confirmed · ' + date(o.paidAt));
   if (o.gatewayPayment) line('p', 'Razorpay reference · ' + o.gatewayPayment);
   if (o.gatewayRefund) line('p', 'Refund reference · ' + o.gatewayRefund);
   if (o.refund?.status) line('p', 'Refund · ' + o.refund.status);
   line('hr');
-  line('small', 'For your records. For a tax invoice, contact the grower.');
+  line(
+    'small',
+    demo
+      ? 'Sample prices only. This document is not a receipt or tax invoice.'
+      : 'For your records. For a tax invoice, contact the grower.',
+  );
   const link = document.createElement('a');
   link.download = 'KisanSetu-' + o._id + '.html';
   link.href = URL.createObjectURL(
@@ -79,6 +93,7 @@ function Purchase({ order: o, refresh }) {
   const [action, set] = useState(''),
     [pending, wait] = useState(false),
     [error, report] = useState('');
+  const demo = o.paymentMethod === 'Demo checkout';
   const listing = o.listingId;
   const crop = o.crop || listing?.crop || 'Produce',
     refund = o.refund?.status;
@@ -116,7 +131,7 @@ function Purchase({ order: o, refresh }) {
         </small>
         <div className="row">
           <StatusBadge type="order" status={o.status} />
-          {o.paymentMethod !== 'Demo checkout' &&
+          {!demo &&
             refund !== 'received' &&
             (o.status !== 'cancelled' || o.paymentStatus === 'paid') && (
               <StatusBadge type="payment" status={o.paymentStatus} />
@@ -134,7 +149,7 @@ function Purchase({ order: o, refresh }) {
               {o.quantityKg} kg × {rupees(o.agreedPrice)}
             </small>
             <p>{o.farmerId?.name}</p>
-            {o.paymentMethod === 'Demo checkout' && <p>Test order · No payment or delivery</p>}
+            {demo && <p>Test order · No payment or delivery</p>}
           </div>
         </div>
         <div>
@@ -143,11 +158,13 @@ function Purchase({ order: o, refresh }) {
           <small>
             {o.deliveryFee == null
               ? 'Delivery by agreement'
-              : rupees(o.deliveryFee) + ' delivery included'}
+              : o.deliveryFee === 0
+                ? 'Free delivery'
+                : rupees(o.deliveryFee) + ' delivery included'}
           </small>
         </div>
       </div>
-      {o.deliveryDays && stage >= 0 && !delivered && (
+      {!demo && o.deliveryDays && stage >= 0 && !delivered && (
         <p>
           Estimated delivery by {date(new Date(o.createdAt).getTime() + o.deliveryDays * 86400000)}
         </p>
@@ -160,11 +177,11 @@ function Purchase({ order: o, refresh }) {
             : o.refund.reason}
         </p>
       )}
-      <OnlinePayment buyer order={o} refresh={refresh} />
-      <Dispute order={o} refresh={refresh} />
+      {!demo && <OnlinePayment buyer order={o} refresh={refresh} />}
+      {!demo && <Dispute order={o} refresh={refresh} />}
       <details>
-        <summary>Delivery and tracking</summary>
-        {stage >= 0 && (
+        <summary>{demo ? 'Order details' : 'Delivery and tracking'}</summary>
+        {!demo && stage >= 0 && (
           <ol aria-label="Delivery progress" className="statusLine">
             {stages.map((s, i) => (
               <li
@@ -186,7 +203,7 @@ function Purchase({ order: o, refresh }) {
         )}
         {o.gatewayPayment && <p>Razorpay reference · {o.gatewayPayment}</p>}
         <AddressText address={o.deliveryAddress} />
-        {o.paymentMethod !== 'Demo checkout' && o.farmerId?.phone && (
+        {!demo && o.farmerId?.phone && (
           <a className="textAction" href={'tel:' + o.farmerId.phone}>
             Call grower · {o.farmerId.phone}
           </a>

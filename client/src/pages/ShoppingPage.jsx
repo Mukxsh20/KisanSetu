@@ -158,7 +158,9 @@ function Product({ item, wish, checkout, toggle }) {
               : l.deliveryFee
                 ? '₹' + l.deliveryFee + ' delivery'
                 : 'Free delivery'}
-            {l.deliveryDays ? ' · ' + l.deliveryDays + ' days' : ''}
+            {l.deliveryDays
+              ? ' · ' + l.deliveryDays + (l.deliveryDays === 1 ? ' day' : ' days')
+              : ''}
           </small>
         )}
         {!checkout && (
@@ -253,7 +255,7 @@ export default function ShoppingPage({ page }) {
   if (
     direct &&
     (!/^[a-f0-9]{24}$/.test(direct) ||
-      !Number.isFinite(rows[0].qty) ||
+      !/^\d+(\.\d{1,3})?$/.test(String(rows[0].qty)) ||
       rows[0].qty < 1 ||
       rows[0].qty > 1e7)
   )
@@ -639,7 +641,7 @@ function Shop({ rows, page, direct }) {
                 <b>{unknown ? 'Subtotal' : 'Total'}</b>
                 <strong>{amount}</strong>
               </div>
-              {invalid && (
+              {invalid && !mixed && (
                 <p role="alert" className="changed">
                   {items.length
                     ? 'Review unavailable items before checkout.'

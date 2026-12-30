@@ -34,7 +34,8 @@ export default function RegisterPage() {
   const { register } = useAuth();
   const navigate = useNavigate();
 
-  const from = useLocation().state?.from?.pathname;
+  const { state } = useLocation();
+  const from = state?.from?.pathname;
   const [role, setRole] = useState(from ? 'buyer' : 'farmer');
   const [formData, setFormData] = useState({
     username: '',
@@ -398,7 +399,11 @@ export default function RegisterPage() {
           <div className="pt-4 border-t-2 border-soil/20 text-center">
             <p className="text-xs text-soil font-medium">
               Already have an account?{' '}
-              <Link to="/login" className="text-soil font-bold underline hover:text-turmeric-dark">
+              <Link
+                to="/login"
+                state={state}
+                className="text-soil font-bold underline hover:text-turmeric-dark"
+              >
                 Sign In
               </Link>
             </p>
