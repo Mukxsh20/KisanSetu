@@ -116,9 +116,11 @@ function Purchase({ order: o, refresh }) {
         </small>
         <div className="row">
           <StatusBadge type="order" status={o.status} />
-          {refund !== 'received' && (o.status !== 'cancelled' || o.paymentStatus === 'paid') && (
-            <StatusBadge type="payment" status={o.paymentStatus} />
-          )}
+          {o.paymentMethod !== 'Demo checkout' &&
+            refund !== 'received' &&
+            (o.status !== 'cancelled' || o.paymentStatus === 'paid') && (
+              <StatusBadge type="payment" status={o.paymentStatus} />
+            )}
         </div>
       </div>
       <div className="row between purchaseInfo">
@@ -132,6 +134,7 @@ function Purchase({ order: o, refresh }) {
               {o.quantityKg} kg × {rupees(o.agreedPrice)}
             </small>
             <p>{o.farmerId?.name}</p>
+            {o.paymentMethod === 'Demo checkout' && <p>Test order · No payment or delivery</p>}
           </div>
         </div>
         <div>
@@ -183,7 +186,7 @@ function Purchase({ order: o, refresh }) {
         )}
         {o.gatewayPayment && <p>Razorpay reference · {o.gatewayPayment}</p>}
         <AddressText address={o.deliveryAddress} />
-        {o.farmerId?.phone && (
+        {o.paymentMethod !== 'Demo checkout' && o.farmerId?.phone && (
           <a className="textAction" href={'tel:' + o.farmerId.phone}>
             Call grower · {o.farmerId.phone}
           </a>

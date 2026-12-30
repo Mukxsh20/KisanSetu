@@ -18,6 +18,7 @@ const GeoSchema = new mongoose.Schema(
 
 const ListingSchema = new mongoose.Schema(
   {
+    demo: { type: Boolean, immutable: true },
     farmerId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Farmer',

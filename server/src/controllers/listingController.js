@@ -178,6 +178,7 @@ const getListings = async (req, res) => {
           initialQuantityKg: 1,
           pricePerKg: 1,
           deliveryDays: 1,
+          demo: 1,
           deliveryFee: 1,
           harvestDate: 1,
           images: 1,

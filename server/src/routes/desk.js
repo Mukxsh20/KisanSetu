@@ -60,6 +60,7 @@ router.get(
     if (from && to && from > to)
       return res.status(400).json({ message: 'Start date must precede end date.' });
     const filter = req.user.role === 'admin' ? {} : { farmerId: req.user._id };
+    filter.paymentMethod = { $ne: 'Demo checkout' };
     const midnight = (d) => new Date(d + 'T00:00:00+05:30');
     if (from || to)
       filter.createdAt = {
@@ -126,6 +127,7 @@ router.get(
       fields =
         'name username phone role verified suspended location.district location.state farmerDetails verificationNote createdAt';
       search = ['username', 'name', 'phone', 'location.district'];
+      if (Model === Farmer) filter.demo = { $ne: true };
       if (state === 'pending') filter.verified = false;
       if (state === 'verified') filter.verified = true;
       if (state === 'suspended') filter.suspended = true;
@@ -190,6 +192,7 @@ async function decide(req, res) {
     filter.suspended = action === 'suspend' ? { $ne: true } : true;
     values.suspended = action === 'suspend';
   } else if (Model === Farmer && ['verify', 'revoke'].includes(action)) {
+    filter.demo = { $ne: true };
     filter.verified = action === 'revoke';
     values.verified = action === 'verify';
     values['farmerDetails.verifiedAt'] = values.verified ? new Date() : null;
@@ -213,7 +216,7 @@ async function decide(req, res) {
     values['dispute.resolvedAt'] = new Date();
   } else if (Model === Order && action === 'paid') {
     Object.assign(filter, { status: 'delivered', paymentStatus: 'pending' });
-    filter.paymentMethod = { $ne: 'Razorpay' };
+    filter.paymentMethod = { $nin: ['Razorpay', 'Demo checkout'] };
     values.paymentStatus = 'paid';
     values.paidAt = new Date();
     changes.$push = {

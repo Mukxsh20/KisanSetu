@@ -192,6 +192,7 @@ function Detail() {
             <h1>{l.crop}</h1>
             {buyer && <Favorite listing={l} />}
           </div>
+          {l.demo && <p className="changed">Demo listing · No payment or delivery</p>}
           <p>
             {l.variety} · Harvest date{' '}
             {new Date(l.harvestDate).toLocaleDateString('en-IN', { dateStyle: 'medium' })}

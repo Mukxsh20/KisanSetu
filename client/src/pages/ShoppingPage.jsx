@@ -272,7 +272,7 @@ function Shop({ rows, page, direct }) {
   const quote = page === 'wishlist' ? wishlistQuote : current;
   const navigate = useNavigate();
   const [address, select] = useState(addresses[0]);
-  const [method, pay] = useState('Cash on Delivery');
+  const [chosenMethod, pay] = useState('Cash on Delivery');
   const [step, next] = useState(1);
   const [problem, report] = useState('');
   const [placing, setBusy] = useState(false);
@@ -287,16 +287,19 @@ function Shop({ rows, page, direct }) {
   const checkout = page === 'checkout',
     wish = page === 'wishlist';
   const gateway = useGateway(checkout);
+  const demoComplete = complete?.[0]?.paymentMethod === 'Demo checkout';
   if (complete)
     return (
       <div className="shell shopping narrow">
         <div className="panel success" role="status">
           <CheckCircle2 size={48} />
-          <h1>Order placed</h1>
+          <h1>{demoComplete ? 'Demo order placed' : 'Order placed'}</h1>
           <p>
-            {method === 'Razorpay'
-              ? 'Pay each order within 30 minutes. You can resume from My orders. Unpaid orders may expire.'
-              : 'Each grower will confirm their items. You can track them individually in My orders.'}
+            {demoComplete
+              ? 'No payment or delivery. Cancel from My orders to release the test stock.'
+              : chosenMethod === 'Razorpay'
+                ? 'Pay each order within 30 minutes. You can resume from My orders. Unpaid orders may expire.'
+                : 'Each grower will confirm their items. You can track them individually in My orders.'}
           </p>
           {complete.map((o) => (
             <div className="row wrap between line" key={o._id}>
@@ -332,7 +335,10 @@ function Shop({ rows, page, direct }) {
     groups.get(id).push(item);
   }
   const items = all.filter((item) => item.selected);
-  const invalid = !items.length || items.some((x) => x.invalid);
+  const demo = items.some((x) => x.l?.demo);
+  const mixed = demo && items.some((x) => x.l && !x.l.demo);
+  const method = demo ? 'Demo checkout' : chosenMethod;
+  const invalid = mixed || !items.length || items.some((x) => x.invalid);
   const produce = items.reduce((sum, { l, row }) => sum + (l ? subtotal(l, row.qty) : 0), 0);
   const fees = items.reduce((sum, { l }) => sum + Math.round((l?.deliveryFee || 0) * 100), 0);
   const unknown = items.filter((x) => x.l?.deliveryFee == null).length;
@@ -404,7 +410,9 @@ function Shop({ rows, page, direct }) {
             ? 'Continue to payment'
             : step === 2
               ? 'Review order'
-              : 'Place order'}{' '}
+              : demo
+                ? 'Place demo order'
+                : 'Place order'}{' '}
       <ArrowRight />
     </button>
   );
@@ -451,6 +459,13 @@ function Shop({ rows, page, direct }) {
             Mark price drops as seen
           </button>
         </div>
+      )}
+      {demo && !wish && (
+        <p className="notice" role="status">
+          {mixed
+            ? 'Select demo or real produce separately.'
+            : 'Demo checkout · No payment or delivery. Use a test address.'}
+        </p>
       )}
       {problem && (
         <div role="alert" className="notice">
@@ -510,12 +525,15 @@ function Shop({ rows, page, direct }) {
                 {step === 2 && (
                   <div className="panel">
                     <h2>Payment method</h2>
-                    {[
-                      'Cash on Delivery',
-                      'Direct UPI Transfer',
-                      'Bank Transfer',
-                      ...(gateway.enabled ? ['Razorpay'] : []),
-                    ].map((m) => (
+                    {(demo
+                      ? ['Demo checkout']
+                      : [
+                          'Cash on Delivery',
+                          'Direct UPI Transfer',
+                          'Bank Transfer',
+                          ...(gateway.enabled ? ['Razorpay'] : []),
+                        ]
+                    ).map((m) => (
                       <label key={m} className="line row">
                         <input
                           type="radio"
@@ -530,9 +548,11 @@ function Shop({ rows, page, direct }) {
                       </label>
                     ))}
                     <p>
-                      {method === 'Razorpay'
-                        ? 'After placing your order, pay each item separately via Razorpay within 30 minutes. Any unquoted delivery fees are settled separately.'
-                        : 'Pay each grower directly. No money is collected here.'}
+                      {demo
+                        ? 'No money will be collected.'
+                        : method === 'Razorpay'
+                          ? 'After placing your order, pay each item separately via Razorpay within 30 minutes. Any unquoted delivery fees are settled separately.'
+                          : 'Pay each grower directly. No money is collected here.'}
                     </p>
                   </div>
                 )}
@@ -552,9 +572,11 @@ function Shop({ rows, page, direct }) {
                       </button>
                     </div>
                     <p>
-                      {method === 'Razorpay'
-                        ? 'Complete payment after placing the order.'
-                        : 'Pay each grower directly.'}{' '}
+                      {demo
+                        ? 'No money will be collected.'
+                        : method === 'Razorpay'
+                          ? 'Complete payment after placing the order.'
+                          : 'Pay each grower directly.'}{' '}
                       {items.length > 1 && 'Each item is tracked separately.'}
                     </p>
                     {unknown > 0 && (

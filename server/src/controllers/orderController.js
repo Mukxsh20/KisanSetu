@@ -30,6 +30,9 @@ async function reserve(session, item, availability, fields) {
   }).session(session);
   if (!listing) fail(409, 'Stock, price or delivery fee changed. Review the updated basket.');
 
+  if (Boolean(listing.demo) !== (fields.paymentMethod === 'Demo checkout'))
+    fail(409, 'Check out demo and real produce separately. Demo orders cannot accept payment.');
+
   const grams = Math.round(quantityKg * 1000);
   const remaining = (Math.round(listing.quantityKg * 1000) - grams) / 1000;
   const change = await Listing.updateOne(
@@ -312,6 +315,11 @@ async function updateOrderStatus(req, res) {
       } else if (req.user.role !== 'admin' && !order.farmerId.equals(req.user._id)) {
         fail(403, 'Only the seller or an administrator can update this order.');
       }
+      if (
+        order.paymentMethod === 'Demo checkout' &&
+        (status !== 'cancelled' || paymentStatus !== undefined)
+      )
+        fail(409, 'Demo orders cannot be paid or fulfilled.');
       if (paymentStatus !== undefined) {
         if (
           order.paymentMethod === payments.method ||

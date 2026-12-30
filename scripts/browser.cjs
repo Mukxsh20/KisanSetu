@@ -291,6 +291,25 @@ async function check() {
     await page.locator('dialog').waitFor({ state: 'hidden' });
     assert.equal(await page.locator('.addressText').count(), 1);
     await page.setViewportSize({ width: 1440, height: 920 });
+    assert.equal(mongoose.connection.name, 'kisan_test');
+    await require('../server/src/seed/demoCatalogue')();
+    const sample = await mongoose.model('Listing').findOne({ demo: true });
+    await page.setViewportSize({ width: 320, height: 700 });
+    await page.goto(base + '/listings/' + sample._id);
+    await page.getByText(/Demo listing/).waitFor();
+    await click('Buy now');
+    await click('Continue to payment');
+    await page.getByRole('radio', { name: 'Demo checkout' }).waitFor();
+    assert.equal(await page.getByRole('radio').count(), 1);
+    await click('Review order');
+    await audit('demo checkout');
+    await click('Place demo order');
+    await page.getByText('Demo order placed', { exact: true }).waitFor();
+    await click('Track orders');
+    await click('Cancel order');
+    await click('Yes, cancel order');
+    await page.getByText('Cancelled', { exact: true }).nth(1).waitFor();
+    await page.setViewportSize({ width: 1440, height: 920 });
     for (const [role, phone, password] of [
       ['farmer', '9876543210', 'password123'],
       ['admin', '9999999999', 'admin123'],

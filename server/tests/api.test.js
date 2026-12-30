@@ -1012,3 +1012,53 @@ test('Scheduled jobs require the server secret and skip unconfigured providers',
     }
   }
 });
+
+test('Demo inventory is additive, rejects real payments and releases stock on cancellation', async () => {
+  const seed = require('../src/seed/demoCatalogue');
+  const Listing = mongoose.model('Listing');
+  const buyer = await login('9123456781');
+  assert.deepEqual(await seed(), { Farmer: 14, Listing: 28 });
+  const demo = await Listing.findOne({ demo: true });
+  const real = await Listing.findOne({
+    demo: { $ne: true },
+    status: 'available',
+    quantityKg: { $gte: 1 },
+  });
+  const line = (l) => ({
+    listingId: String(l._id),
+    quantityKg: 1,
+    expectedPrice: l.pricePerKg,
+    expectedDeliveryFee: l.deliveryFee ?? null,
+  });
+  const checkout = (paymentMethod, rows = [demo]) =>
+    request('orders/checkout', {
+      cookie: buyer,
+      method: 'POST',
+      headers: { 'Idempotency-Key': String(demo._id) },
+      data: {
+        paymentMethod,
+        items: rows.map(line),
+        deliveryAddress: {
+          street: 'Test Road',
+          district: 'Pune',
+          state: 'Maharashtra',
+          contactPhone: '0000000000',
+          pincode: '411001',
+        },
+      },
+    });
+  assert.equal((await checkout('Cash on Delivery')).status, 409);
+  assert.equal((await checkout('Demo checkout', [demo, real])).status, 409);
+  const result = await checkout('Demo checkout');
+  assert.equal(result.status, 201);
+  const { order } = await result.json();
+  assert.deepEqual(await seed(), { Farmer: 0, Listing: 0 });
+  assert.equal((await Listing.findById(demo._id)).quantityKg, demo.quantityKg - 1);
+  assert.equal(
+    (await request('orders/' + order._id + '/cancel', { method: 'POST', cookie: buyer })).status,
+    200,
+  );
+  assert.equal((await Listing.findById(demo._id)).quantityKg, demo.quantityKg);
+  await Listing.deleteMany({ demo: true });
+  await mongoose.model('Farmer').deleteMany({ demo: true });
+});

@@ -85,7 +85,7 @@ const createOrderSchema = z.object({
     contactPhone: z.string().min(10, 'Contact phone is required'),
   }),
   paymentMethod: z
-    .enum(['Razorpay', 'Cash on Delivery', 'Direct UPI Transfer', 'Bank Transfer'])
+    .enum(['Demo checkout', 'Razorpay', 'Cash on Delivery', 'Direct UPI Transfer', 'Bank Transfer'])
     .default('Direct UPI Transfer'),
 });
 

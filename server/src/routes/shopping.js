@@ -38,7 +38,7 @@ router.post('/quote', validate(z.object({ ids: z.array(id).max(50) })), async (r
       ...(await require('../services/availability')()),
     })
       .select(
-        'crop variety quantityKg pricePerKg deliveryFee deliveryDays images category status farmerId',
+        'demo crop variety quantityKg pricePerKg deliveryFee deliveryDays images category status farmerId',
       )
       .populate('farmerId', 'name verified location.district')
       .lean();

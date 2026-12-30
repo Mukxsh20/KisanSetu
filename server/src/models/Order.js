@@ -122,6 +122,7 @@ const OrderSchema = new mongoose.Schema(
       type: String,
       enum: [
         'Razorpay',
+        'Demo checkout',
         'Cash on Delivery',
         'Direct UPI Transfer',
         'Kisan Escrow Pay',

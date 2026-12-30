@@ -68,6 +68,7 @@ const getPriceTrends = async (req, res) => {
             crop: literalSearch(crop, true),
             'location.district': literalSearch(district, true),
             ...(state ? { 'location.state': literalSearch(state, true) } : {}),
+            demo: { $ne: true },
             status: 'available',
             ...(await visible()),
           },

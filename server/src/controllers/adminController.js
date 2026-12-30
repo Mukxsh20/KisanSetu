@@ -6,7 +6,7 @@ const Order = require('../models/Order');
 // GET /api/admin/farmers/pending
 const getPendingFarmers = async (req, res) => {
   try {
-    const farmers = await Farmer.find({ verified: false })
+    const farmers = await Farmer.find({ verified: false, demo: { $ne: true } })
       .select('-passwordHash')
       .sort({ createdAt: -1 });
 
@@ -39,7 +39,11 @@ const verifyFarmer = (req, res, next) => {
 // GET /api/admin/flagged-listings
 const getFlaggedListings = async (req, res) => {
   try {
-    const flaggedListings = await Listing.find({ flagged: true, archived: { $ne: true } })
+    const flaggedListings = await Listing.find({
+      flagged: true,
+      demo: { $ne: true },
+      archived: { $ne: true },
+    })
       .populate('farmerId', 'username name phone location verified')
       .sort({ createdAt: -1 });
 
@@ -77,15 +81,22 @@ const getPlatformStats = async (req, res) => {
       totalConsumers,
       topCrops,
     ] = await Promise.all([
-      Listing.countDocuments({ archived: { $ne: true } }),
+      Listing.countDocuments({ demo: { $ne: true }, archived: { $ne: true } }),
       Listing.countDocuments({
         ...(await require('../services/availability')()),
+        demo: { $ne: true },
         status: 'available',
       }),
-      Listing.countDocuments({ archived: { $ne: true }, flagged: true }),
-      Order.countDocuments(),
+      Listing.countDocuments({ demo: { $ne: true }, archived: { $ne: true }, flagged: true }),
+      Order.countDocuments({ paymentMethod: { $ne: 'Demo checkout' } }),
       Order.aggregate([
-        { $match: { status: { $ne: 'cancelled' }, 'refund.status': { $ne: 'received' } } },
+        {
+          $match: {
+            paymentMethod: { $ne: 'Demo checkout' },
+            status: { $ne: 'cancelled' },
+            'refund.status': { $ne: 'received' },
+          },
+        },
         {
           $group: {
             _id: null,
@@ -97,11 +108,11 @@ const getPlatformStats = async (req, res) => {
           },
         },
       ]),
-      Farmer.countDocuments(),
-      Farmer.countDocuments({ verified: true }),
+      Farmer.countDocuments({ demo: { $ne: true } }),
+      Farmer.countDocuments({ verified: true, demo: { $ne: true } }),
       Consumer.countDocuments(),
       Listing.aggregate([
-        { $match: { archived: { $ne: true } } },
+        { $match: { demo: { $ne: true }, archived: { $ne: true } } },
         { $group: { _id: '$crop', count: { $sum: 1 }, totalQty: { $sum: '$quantityKg' } } },
         { $sort: { count: -1 } },
         { $limit: 6 },

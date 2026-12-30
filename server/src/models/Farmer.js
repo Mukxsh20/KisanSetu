@@ -20,6 +20,7 @@ const GeoSchema = new mongoose.Schema(
 
 const FarmerSchema = new mongoose.Schema(
   {
+    demo: { type: Boolean, immutable: true },
     suspended: { type: Boolean, default: false, index: true },
     username: {
       type: String,
@@ -93,6 +94,7 @@ FarmerSchema.index({ 'location.geo': '2dsphere' });
 
 // Compare password helper
 FarmerSchema.methods.comparePassword = async function (candidatePassword) {
+  if (this.demo) return false;
   return bcrypt.compare(candidatePassword, this.passwordHash);
 };
 
