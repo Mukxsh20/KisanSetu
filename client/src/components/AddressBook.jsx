@@ -13,6 +13,12 @@ export function AddressText({ address: a }) {
   );
 }
 
+const matches = (a, b) =>
+  !!a &&
+  !!b &&
+  ['label', 'street', 'village', 'district', 'state', 'pincode', 'contactPhone'].every(
+    (k) => (a[k] || '') === (b[k] || ''),
+  );
 export function AddressBook({ selected, onSelect }) {
   const { user } = useAuth();
   const { addresses, update, busy, error } = useMarket();
@@ -24,25 +30,32 @@ export function AddressBook({ selected, onSelect }) {
     const address = Object.fromEntries(
       [...new FormData(e.currentTarget)].map(([key, value]) => [key, value.trim()]),
     );
+    if (editing.once) address.label = 'This order';
     if (!address.label || address.street.length < 2 || !address.district || !address.state)
       return report('Please complete the address.');
     const list = [...addresses];
     list[editing.index] = address;
     if (!editing.once && !(await update({ addresses: list }))) return;
-    onSelect?.(address);
+    if (
+      editing.once ||
+      editing.index === addresses.length ||
+      matches(selected, addresses[editing.index])
+    )
+      onSelect?.(address);
     set(null);
   }
-  function start(index, once = false) {
+  function start(index, once = false, initial) {
     report('');
     set({
       index,
       once,
-      initial: addresses[index] || {
-        label: once ? 'This order' : 'Home',
-        contactPhone: user.phone,
-        district: user.location?.district,
-        state: user.location?.state,
-      },
+      initial: initial ||
+        addresses[index] || {
+          label: once ? 'This order' : 'Home',
+          contactPhone: user.phone,
+          district: user.location?.district,
+          state: user.location?.state,
+        },
     });
   }
   return (
@@ -55,7 +68,7 @@ export function AddressBook({ selected, onSelect }) {
                 <input
                   type="radio"
                   name="address"
-                  checked={JSON.stringify(selected) === JSON.stringify(a)}
+                  checked={matches(selected, a)}
                   onChange={() => onSelect(a)}
                 />
                 <AddressText address={a} />
@@ -82,27 +95,22 @@ export function AddressBook({ selected, onSelect }) {
           </div>
         </div>
       ))}
-      {onSelect &&
-        selected &&
-        !addresses.some((a) => JSON.stringify(a) === JSON.stringify(selected)) && (
-          <div className="line">
-            <AddressText address={selected} />
-          </div>
-        )}
-      {!addresses.length && !selected && <p>Enter a delivery address to get started.</p>}
-      <div className="row wrap">
-        {addresses.length < 10 && (
-          <button className="chip" onClick={() => start(addresses.length)}>
-            <Plus size={17} />
-            Add address
-          </button>
-        )}
-        {onSelect && (
-          <button className="chip" onClick={() => start(addresses.length, true)}>
-            Use once
-          </button>
-        )}
-      </div>
+      {onSelect && selected && !addresses.some((a) => matches(a, selected)) && (
+        <div className="line">
+          <AddressText address={selected} />
+          <button onClick={() => start(addresses.length, true, selected)}>Edit</button>
+        </div>
+      )}
+      {(addresses.length < 10 || onSelect) && (
+        <button
+          type="button"
+          className="chip addAddress"
+          onClick={() => start(addresses.length, addresses.length >= 10)}
+        >
+          <Plus size={17} />
+          {addresses.length >= 10 ? 'Use a one-time address' : 'Add address'}
+        </button>
+      )}
       {deleting !== null && (
         <Dialog title="Remove address?" close={() => confirm(null)}>
           <p>Existing orders will keep their delivery details.</p>
@@ -113,7 +121,7 @@ export function AddressBook({ selected, onSelect }) {
               const list = addresses.filter((_, i) => i !== deleting);
               if (await update({ addresses: list })) {
                 confirm(null);
-                onSelect?.(list[0]);
+                if (matches(selected, addresses[deleting])) onSelect?.(list[0]);
               }
             }}
           >
@@ -124,7 +132,7 @@ export function AddressBook({ selected, onSelect }) {
       )}
       {editing && (
         <Dialog
-          title={editing.once ? 'One-time address' : 'Delivery address'}
+          title={editing.index < addresses.length ? 'Edit address' : 'Delivery address'}
           close={() => set(null)}
         >
           <form className="address" onSubmit={save}>
@@ -146,10 +154,23 @@ export function AddressBook({ selected, onSelect }) {
                 <input
                   className="field"
                   name={key}
+                  disabled={key === 'label' && editing.once}
+                  autoComplete={
+                    {
+                      street: 'address-line1',
+                      village: 'address-line2',
+                      district: 'address-level2',
+                      state: 'address-level1',
+                      pincode: 'postal-code',
+                      contactPhone: 'tel',
+                    }[key] || 'off'
+                  }
                   required={key !== 'village'}
                   defaultValue={editing.initial[key] || ''}
                   minLength={key === 'street' ? 2 : 1}
-                  maxLength={key === 'label' ? 40 : 160}
+                  maxLength={
+                    key === 'pincode' ? 6 : key === 'contactPhone' ? 16 : key === 'label' ? 40 : 160
+                  }
                   pattern={
                     key === 'pincode'
                       ? '[0-9]{6}'
@@ -170,6 +191,16 @@ export function AddressBook({ selected, onSelect }) {
                 />
               </label>
             ))}
+            {onSelect && editing.index === addresses.length && addresses.length < 10 && (
+              <label className="row rememberAddress">
+                <input
+                  type="checkbox"
+                  checked={!editing.once}
+                  onChange={(e) => set({ ...editing, once: !e.target.checked })}
+                />{' '}
+                Save to address book
+              </label>
+            )}
             {(message || error) && (
               <p role="alert" className="col-span-full">
                 {message || error}

@@ -30,7 +30,7 @@ export const authApi = {
 
 export const listingsApi = {
   getListings: (params, signal) => api.get('/listings', { params, signal }),
-  getListingById: (id) => api.get(`/listings/${id}`),
+  getListingById: (id, signal) => api.get(`/listings/${id}`, { signal }),
   createListing: (formData) =>
     api.post('/listings', formData, {
       headers: { 'Content-Type': 'multipart/form-data' },
@@ -46,7 +46,7 @@ export const listingsApi = {
 export const shoppingApi = {
   load: () => api.get('/shopping'),
   save: (changes) => api.put('/shopping', changes),
-  quote: (ids) => api.post('/shopping/quote', { ids }),
+  quote: (ids, signal) => api.post('/shopping/quote', { ids }, { signal }),
 };
 export const ordersApi = {
   checkout: (data, key) =>

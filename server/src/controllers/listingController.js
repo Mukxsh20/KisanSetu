@@ -304,37 +304,40 @@ const getListingById = async (req, res) => {
       });
     }
 
-    const [growerRating] = await Order.aggregate([
-      {
-        $match: {
-          farmerId: listing.farmerId?._id,
-          status: 'delivered',
-          'review.rating': { $exists: true },
+    const [[growerRating], benchmarkPrice, reviews] = await Promise.all([
+      Order.aggregate([
+        {
+          $match: {
+            farmerId: listing.farmerId?._id,
+            status: 'delivered',
+            'review.rating': { $exists: true },
+          },
         },
-      },
-      { $group: { _id: null, average: { $avg: '$review.rating' }, count: { $sum: 1 } } },
-    ]);
-    // Also fetch district benchmark for real-time comparative context
-    const benchmarkPrice = await getDistrictCropBenchmark(
-      listing.crop,
-      listing.location?.district || 'Pune',
-      listing.location?.state,
-    );
+        { $group: { _id: null, average: { $avg: '$review.rating' }, count: { $sum: 1 } } },
+      ]),
+      // Also fetch district benchmark for real-time comparative context
+      getDistrictCropBenchmark(
+        listing.crop,
+        listing.location?.district || 'Pune',
+        listing.location?.state,
+      ),
 
+      Order.find({
+        listingId: listing._id,
+        status: 'delivered',
+        'review.rating': { $exists: true },
+      })
+        .select('review')
+        .sort({ updatedAt: -1 })
+        .limit(20)
+        .lean(),
+    ]);
     return res.status(200).json({
       success: true,
       listing: {
         ...listing.toObject(),
         growerRating,
-        reviews: await Order.find({
-          listingId: listing._id,
-          status: 'delivered',
-          'review.rating': { $exists: true },
-        })
-          .select('review')
-          .sort({ updatedAt: -1 })
-          .limit(20)
-          .lean(),
+        reviews,
       },
       benchmarkPrice,
     });

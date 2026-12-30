@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate, Link, useLocation } from 'react-router-dom';
 import { BadgeCheck, ArrowLeft, ZoomIn, ShoppingBasket } from 'lucide-react';
 import { Dialog, useMarket, useListings } from '../components/Market';
-import ListingCard, { Crop, imageUrl, Favorite } from '../components/ListingCard';
+import ListingCard, { imageUrl, Favorite } from '../components/ListingCard';
 import { listingsApi, trendsApi } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 
@@ -13,12 +13,16 @@ export default function ListingDetailPage() {
   return <Detail key={location.key} />;
 }
 function Similar({ listing }) {
-  const { listings } = useListings({ category: listing.category, limit: 5 });
+  const { listings, loading, error } = useListings({ category: listing.category, limit: 5 });
   const others = listings.filter((l) => l._id !== listing._id).slice(0, 4);
-  if (!others.length) return null;
+  if (!others.length)
+    return (
+      <p role="status">
+        {loading ? 'Loading…' : error ? 'Could not load similar produce.' : 'No similar listings.'}
+      </p>
+    );
   return (
     <section>
-      <h2>Similar produce</h2>
       <div className="products">
         {others.map((l) => (
           <ListingCard key={l._id} listing={l} />
@@ -31,62 +35,52 @@ function Detail() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { user } = useAuth();
-  const { add, ready, busy } = useMarket();
+  const { add, ready, busy, cart } = useMarket();
   const [index, select] = useState(0),
     [zoom, enlarge] = useState(false),
     [failed, fail] = useState(false);
   const location = useLocation();
-  const qty = Number(new URLSearchParams(location.search).get('qty')) || 1;
+  const qty = Number(new URLSearchParams(location.search).get('qty')) || undefined;
 
   const [listing, setListing] = useState(null);
-  const [benchmarkPrice, setBenchmarkPrice] = useState(0);
-  const [mandi, setMandi] = useState(null);
-  const [coverage, setCoverage] = useState('');
-  const [trends, setTrends] = useState([]);
+  const [history, showHistory] = useState(false);
+  const [related, showRelated] = useState(false);
+  const [report, setReport] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [orderQty, setOrderQty] = useState(1);
+  const [draft, setOrderQty] = useState(null);
   useEffect(() => {
-    const fetchDetails = async () => {
-      setLoading(true);
-      setTrends([]);
-      setMandi(null);
-      try {
-        const res = await listingsApi.getListingById(id);
-        if (res.data.success) {
-          const l = res.data.listing;
+    const ctl = new AbortController();
+    listingsApi
+      .getListingById(id, ctl.signal)
+      .then(({ data }) => {
+        if (!ctl.signal.aborted && data.success) {
+          const l = data.listing;
           setListing(l);
-          setBenchmarkPrice(res.data.benchmarkPrice);
-
-          // Default order quantity bounded by stock
-          if (l.quantityKg) {
-            setOrderQty(Math.min(qty, l.quantityKg));
-          }
-
-          // Fetch mandi trend benchmarks
-          try {
-            const district = l.location?.district || l.farmerId?.location?.district || 'Pune';
-            const trendRes = await trendsApi.getPriceTrends(l.crop, district, l.location?.state);
-            if (trendRes.data.success && trendRes.data.trends) {
-              setCoverage(trendRes.data.coverage);
-              setMandi(trendRes.data.mandi);
-              setTrends(trendRes.data.trends);
-              if (trendRes.data.benchmarkPrice) {
-                setBenchmarkPrice(trendRes.data.benchmarkPrice);
-              }
-            }
-          } catch (tErr) {
-            console.error('Error fetching trend records:', tErr);
-          }
         }
-      } catch (err) {
-        console.error('Error loading listing details:', err);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchDetails();
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!ctl.signal.aborted) setLoading(false);
+      });
+    return () => ctl.abort();
   }, [id]);
+  useEffect(() => {
+    if (!history || !listing || report) return;
+    let active = true;
+    const district = listing.location?.district || listing.farmerId?.location?.district;
+    trendsApi
+      .getPriceTrends(listing.crop, district, listing.location?.state)
+      .then(({ data }) => {
+        if (active) setReport(data);
+      })
+      .catch(() => {
+        if (active) setReport({ failed: true });
+      });
+    return () => {
+      active = false;
+    };
+  }, [history, listing, report]);
+  const { trends = [], mandi, coverage, benchmarkPrice = 0 } = report || {};
 
   if (loading)
     return (
@@ -102,6 +96,8 @@ function Detail() {
     );
   const l = listing,
     farmer = l.farmerId;
+  const existing = cart.find((row) => row.id === id);
+  const orderQty = draft ?? Math.min(qty ?? existing?.qty ?? 1, l.quantityKg);
   const amount =
     Math.round((Math.round(l.pricePerKg * 100) * Math.round(orderQty * 1000)) / 1000) / 100;
   const delivery = l.deliveryFee ?? null;
@@ -126,7 +122,7 @@ function Detail() {
         : l.quantityKg < 1
           ? 'Sold out'
           : user
-            ? 'Review order'
+            ? 'Buy now'
             : 'Sign in to order'}
     </button>
   );
@@ -153,23 +149,19 @@ function Detail() {
       <Link className="more" to="/listings">
         <ArrowLeft /> Marketplace
       </Link>
-      <div className="detailGrid">
+      <div className={'detailGrid' + (picture && !failed ? '' : ' noPhoto')}>
         <div>
-          <button
-            className="gallery"
-            aria-label="Zoom produce photo"
-            disabled={failed || !picture}
-            onClick={() => enlarge(true)}
-          >
-            {picture && !failed ? (
-              <>
-                <img alt={l.crop} src={picture} onError={() => fail(true)} />
-                <ZoomIn />
-              </>
-            ) : (
-              <Crop category={l.category} />
-            )}
-          </button>
+          {picture && !failed && (
+            <button
+              className="gallery"
+              aria-label="Zoom produce photo"
+              disabled={failed || !picture}
+              onClick={() => enlarge(true)}
+            >
+              <img fetchPriority="high" alt={l.crop} src={picture} onError={() => fail(true)} />
+              <ZoomIn />
+            </button>
+          )}
           {l.images?.length > 1 && (
             <div className="row thumbs wrap">
               {l.images.map((url, i) => (
@@ -196,7 +188,10 @@ function Detail() {
           <div className="eyebrow">
             {l.category} · {l.farmingType}
           </div>
-          <h1>{l.crop}</h1>
+          <div className="row between">
+            <h1>{l.crop}</h1>
+            {buyer && <Favorite listing={l} />}
+          </div>
           <p>
             {l.variety} · Harvest date{' '}
             {new Date(l.harvestDate).toLocaleDateString('en-IN', { dateStyle: 'medium' })}
@@ -213,15 +208,16 @@ function Detail() {
               verified purchases
             </p>
           )}
-          <p>{l.description}</p>
+          {l.description && <p>{l.description}</p>}
           <div className="row between">
             <strong>₹{l.pricePerKg} / kg</strong>
             {l.quantityKg} kg available
           </div>
-          <div className="row wrap">
+          <div className="row between wrap">
             <label htmlFor="weight">Weight (kg)</label>
             <input
               id="weight"
+              inputMode="decimal"
               className="field"
               type="number"
               min="1"
@@ -230,64 +226,61 @@ function Detail() {
               value={orderQty}
               onChange={(e) => setOrderQty(e.target.value)}
             />
-            {[1, 5, 10, 25]
-              .filter((q) => q <= l.quantityKg)
-              .map((q) => (
-                <button
-                  key={q}
-                  className="chip"
-                  aria-pressed={Number(orderQty) === q}
-                  onClick={() => setOrderQty(q)}
-                >
-                  {q} kg
-                </button>
-              ))}
           </div>
-          {invalid && <p role="alert">Choose between 1 and {l.quantityKg} kg.</p>}
+          {invalid && l.quantityKg >= 1 && (
+            <p role="alert">Choose 1–{l.quantityKg} kg, up to three decimal places.</p>
+          )}
           <p>
             {l.deliveryDays
-              ? 'Estimated delivery in ' + l.deliveryDays + ' days.'
-              : 'Delivery area and timing must be agreed with the grower.'}
+              ? 'Delivery in about ' + l.deliveryDays + (l.deliveryDays === 1 ? ' day' : ' days')
+              : 'Confirm delivery timing with the grower.'}
           </p>
-          {cost}
-          {buyer && <Favorite listing={l} label />}
-          <div className="row wrap">
-            {buyer && (
+          {!invalid && cost}
+          <div className="row purchaseActions">
+            {buyer && l.quantityKg >= 1 && (
               <button
                 className="chip"
                 disabled={invalid || busy || !ready}
-                onClick={() => add(l, Number(orderQty))}
+                onClick={() =>
+                  existing?.qty === Number(orderQty)
+                    ? navigate('/basket')
+                    : add(l, Number(orderQty))
+                }
               >
                 <ShoppingBasket size={18} />
-                Add to basket
+                {existing
+                  ? existing.qty === Number(orderQty)
+                    ? 'View basket'
+                    : 'Update basket'
+                  : 'Add to basket'}
               </button>
             )}
             {orderButton}
           </div>
         </div>
       </div>
-      <div className="buybar">
-        <b>
-          {orderQty} kg · ₹{total}
-        </b>
-        {orderButton}
-      </div>
-      <section>
-        <h2>Mandi price history</h2>
-        {last ? (
+      <details
+        className="extraInfo"
+        onToggle={(e) => {
+          if (e.currentTarget.open) showHistory(true);
+        }}
+      >
+        <summary>Mandi price history</summary>
+        {!report ? (
+          <p role="status">Loading prices…</p>
+        ) : report.failed ? (
+          <button className="chip" onClick={() => setReport(null)}>
+            Retry prices
+          </button>
+        ) : last ? (
           <>
             <p>
-              {mandi ? 'AGMARKNET · data.gov.in · Mean modal price' : 'Illustrative stored prices'}{' '}
-              ({coverage || l.location.district}) through{' '}
-              {new Date(last.rawDate).toLocaleDateString('en-IN')}. Indicative benchmark ₹
-              {benchmarkPrice}/kg.{' '}
-              {mandi && (
-                <>
-                  Latest report ₹{mandi.price}/kg across {mandi.observations} observations. Imported{' '}
-                  {new Date(mandi.fetchedAt).toLocaleString('en-IN')}.{' '}
-                  {mandi.stale && 'Older than seven days. Benchmark uses an estimate.'}
-                </>
-              )}
+              {coverage || l.location.district} ·{' '}
+              {new Date(last.rawDate).toLocaleDateString('en-IN')} ·{' '}
+              {mandi
+                ? 'AGMARKNET ₹' + mandi.price + '/kg (' + mandi.observations + ' quotes)'
+                : 'Illustrative prices'}
+              {mandi?.stale ? ' · Stale report, benchmark estimated.' : ''}
             </p>
             <React.Suspense fallback={<p role="status">Loading price chart…</p>}>
               <PriceTrendChart
@@ -296,28 +289,34 @@ function Detail() {
                 currentPrice={l.pricePerKg}
                 crop={l.crop}
                 district={coverage || l.location.district}
-                fairPriceFloor={benchmarkPrice * 0.7}
+                fairPriceFloor={Number((benchmarkPrice * 0.7).toFixed(2))}
               />
             </React.Suspense>
           </>
         ) : (
           <p>No historical prices available.</p>
         )}
-      </section>
-      <section>
-        <h2>Buyer reviews</h2>
-        {l.reviews?.length ? (
-          l.reviews.map((r) => (
+      </details>
+      {l.reviews?.length > 0 && (
+        <details className="extraInfo">
+          <summary>Buyer reviews ({l.reviews.length})</summary>
+          {l.reviews.map((r) => (
             <article className="line" key={r._id}>
               <b>{r.review.rating}/5 · Verified purchase</b>
               <p>{r.review.comment}</p>
             </article>
-          ))
-        ) : (
-          <p>No verified reviews yet.</p>
-        )}
-      </section>
-      <Similar listing={l} />
+          ))}
+        </details>
+      )}
+      <details
+        className="extraInfo"
+        onToggle={(e) => {
+          if (e.currentTarget.open) showRelated(true);
+        }}
+      >
+        <summary>Similar produce</summary>
+        {related && <Similar listing={l} />}
+      </details>
     </div>
   );
 }

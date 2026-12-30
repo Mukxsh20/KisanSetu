@@ -37,6 +37,27 @@ async function check() {
       const path = new URL(r.url()).pathname;
       if (path.startsWith('/api/')) requests.push(path);
     });
+    async function shoppingCheck(name) {
+      await page.waitForLoadState('networkidle');
+      if (name === 'product') assert.ok(!requests.includes('/api/price-trends'));
+      if (name === 'addresses') assert.ok(!requests.includes('/api/shopping/quote'));
+      if (name === 'wishlist')
+        assert.equal(requests.filter((r) => r === '/api/shopping/quote').length, 1);
+      console.log(name, requests.splice(0));
+      for (const width of [320, 768, 1440, 375]) {
+        await page.setViewportSize({ width, height: 812 });
+        assert.ok(
+          await page.evaluate(() => document.body.scrollWidth <= innerWidth),
+          name + ' overflow at ' + width,
+        );
+        if (['basket', 'payment', 'checkout'].includes(name))
+          assert.equal(await page.locator('.checkoutAction button:visible').count(), 1);
+        if (name === 'product')
+          assert.equal(await page.locator('.purchaseActions button:visible').count(), 2);
+      }
+      if (process.env.SHOP_PREVIEW_DIR)
+        await page.screenshot({ path: path.join(process.env.SHOP_PREVIEW_DIR, name + '.png') });
+    }
     async function dashboardCheck(role) {
       await page.waitForLoadState('networkidle');
       const paths = requests.splice(0).filter((p) => !p.startsWith('/api/auth/'));
@@ -157,15 +178,51 @@ async function check() {
     await page.locator('.product').first().waitFor();
     await page.locator('.market .place').click();
     await click('Clear location');
+    requests.length = 0;
     await page.locator('.product').first().click();
-    await page.locator('.recharts-area').first().waitFor();
+    await page.locator('.buy').waitFor();
+    await shoppingCheck('product');
     await audit('product detail');
+    await click('Mandi price history');
+    await page.locator('.recharts-area').first().waitFor();
+    await shoppingCheck('history');
+    await click('Similar produce');
+    await page.waitForLoadState('networkidle');
+    await click('Buy now');
+    await page.waitForURL('**/checkout?buy=*');
+    await click('Add address');
+    await page.getByLabel('Save to address book').uncheck();
+    await page.fill('input[name=street]', 'Temporary Road');
+    await page.fill('input[name=pincode]', '411001');
+    await click('Use this address');
+    await click('Continue to payment');
+    await page.getByText(/Temporary Road/).waitFor();
+    await click('Back to produce');
+    await page.locator('.buy').waitFor();
+    await page.locator('.buy .heart').click();
+    await page.locator('.buy .heart[aria-pressed=true]').waitFor();
+    requests.length = 0;
+    await page.goto(base + '/wishlist');
+    await page.locator('.shopItem').first().waitFor();
+    await shoppingCheck('wishlist');
+    await audit('wishlist');
     await click('Add to basket');
     await page.waitForURL('**/basket');
     await page.waitForSelector('.shopItem');
+    await shoppingCheck('basket');
     await audit('basket');
+    await page.locator('.stepper button').last().click();
+    await page.locator('.stepper button:not([disabled])').first().waitFor();
+    await page.locator('.shop-basket a[href="/wishlist"]').click();
+    await page.getByText('In basket · 2 kg').waitFor();
+    assert.equal(await page.getByText('Add to basket', { exact: true }).count(), 0);
+    await page.locator('.bottom a[href="/basket"]').click();
+    await page.waitForSelector('.stepper input');
+    assert.equal(await page.locator('.stepper input').inputValue(), '2');
     await click('Checkout');
     await click('Add address');
+    assert.equal(await page.getByText(/Temporary Road/).count(), 0);
+    await shoppingCheck('address');
     await audit('address dialog');
     await page.keyboard.press('Escape');
     await page.locator('dialog').waitFor({ state: 'hidden' });
@@ -174,8 +231,16 @@ async function check() {
     await page.fill('input[name=pincode]', '411001');
     await page.locator('dialog button[type=submit]').press('Enter');
     await click('Continue to payment');
+    await shoppingCheck('payment');
+    await page.getByRole('button', { name: 'Edit delivery address' }).click();
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    await page.fill('input[name=street]', 'Market Road North');
+    await click('Save address');
+    await click('Continue to payment');
+    await page.getByText(/Market Road North/).waitFor();
     await click('Review order');
     if (await page.getByRole('checkbox').count()) await page.getByRole('checkbox').check();
+    await shoppingCheck('checkout');
     await audit('checkout');
     await click('Place order');
     await audit('order confirmation');
@@ -191,6 +256,26 @@ async function check() {
     await click('Cancel order');
     await click('Yes, cancel order');
     await page.getByText('Cancelled', { exact: true }).last().waitFor();
+    requests.length = 0;
+    await page.goto(base + '/addresses');
+    await page.locator('.addressText').first().waitFor();
+    await shoppingCheck('addresses');
+    await audit('addresses');
+    assert.equal(await page.locator('.addressText').count(), 1);
+    await page.getByText(/Market Road North/).waitFor();
+    await click('Add address');
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.fill('input[name=label]', 'Office');
+    await page.fill('input[name=street]', 'Office Street');
+    await page.fill('input[name=pincode]', '411001');
+    await page.locator('dialog button[type=submit]').click();
+    await click('Make default');
+    await page.locator('.book .line').first().getByText('Office', { exact: true }).waitFor();
+    await page.locator('.book .line').first().getByText('Remove', { exact: true }).click();
+    await page.locator('dialog button.action').click();
+    await page.locator('dialog').waitFor({ state: 'hidden' });
+    assert.equal(await page.locator('.addressText').count(), 1);
+    await page.setViewportSize({ width: 1440, height: 920 });
     for (const [role, phone, password] of [
       ['farmer', '9876543210', 'password123'],
       ['admin', '9999999999', 'admin123'],

@@ -77,7 +77,7 @@ export default function Navbar() {
           </div>
         </div>
       </header>
-      {drops.length > 0 && (
+      {drops.length > 0 && !['/wishlist', '/checkout', '/addresses'].includes(pathname) && (
         <div className="dropNotice" role="status">
           <Link to="/wishlist">
             {drops.length === 1
@@ -96,12 +96,16 @@ export default function Navbar() {
           )}
           {['buyer', 'consumer'].includes(user.role) && (
             <>
-              <Link className="chip" to="/wishlist" onClick={() => set(false)}>
-                Wishlist
-              </Link>
-              <Link className="chip" to="/addresses" onClick={() => set(false)}>
-                Address book
-              </Link>
+              {pathname !== '/wishlist' && (
+                <Link className="chip" to="/wishlist" onClick={() => set(false)}>
+                  Wishlist
+                </Link>
+              )}
+              {pathname !== '/addresses' && (
+                <Link className="chip" to="/addresses" onClick={() => set(false)}>
+                  Address book
+                </Link>
+              )}
             </>
           )}
           <button

@@ -9,7 +9,6 @@ import {
   ReferenceLine,
   CartesianGrid,
 } from 'recharts';
-import { TrendingUp, AlertTriangle, CheckCircle2 } from 'lucide-react';
 
 export default function PriceTrendChart({
   trends = [],
@@ -19,17 +18,7 @@ export default function PriceTrendChart({
   district = 'District',
   fairPriceFloor = 0,
 }) {
-  if (!trends || trends.length === 0) {
-    return (
-      <div className="h-64 flex flex-col items-center justify-center text-[#4E3C2D] bg-[#FDFBF7] border-3 border-[#2A1F16] rounded-md p-6 shadow-hard">
-        <TrendingUp className="w-10 h-10 text-[#2A1F16] mb-2" />
-        <p className="text-base font-bold text-[#2A1F16]">
-          Historical mandi price records are being synchronized for {district}.
-        </p>
-      </div>
-    );
-  }
-
+  if (!trends?.length) return null;
   const isDistressSale = currentPrice > 0 && fairPriceFloor > 0 && currentPrice < fairPriceFloor;
 
   const CustomTooltip = ({ active, payload, label }) => {
@@ -56,41 +45,11 @@ export default function PriceTrendChart({
   };
 
   return (
-    <div className="bg-[#FDFBF7] border-3 border-[#2A1F16] rounded-md p-6 space-y-5 shadow-hard">
-      {/* Header Info */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-2">
-            <TrendingUp className="w-5 h-5 text-[#3E6B2E]" />
-            <h4 className="font-display font-bold text-[#2A1F16] text-lg sm:text-xl">
-              Six-month price trend: {crop} ({district})
-            </h4>
-          </div>
-          <p className="text-xs font-semibold text-[#7A6652] mt-0.5">
-            Indicative prices per kilogram
-          </p>
-        </div>
-
-        {/* Benchmark Indicators */}
-        <div className="flex items-center gap-4 text-xs font-bold flex-wrap">
-          <div className="flex items-center gap-1.5 bg-[#F6EEDC] px-2.5 py-1 rounded border border-[#2A1F16]">
-            <span className="w-3 h-3 rounded-full bg-[#3E6B2E] border border-[#2A1F16]" />
-            <span className="text-[#2A1F16]">
-              Benchmark: <strong className="text-[#3E6B2E] text-sm">₹{benchmarkPrice}/kg</strong>
-            </span>
-          </div>
-          {fairPriceFloor > 0 && (
-            <div className="flex items-center gap-1.5 bg-[#F6EEDC] px-2.5 py-1 rounded border border-[#2A1F16]">
-              <span className="w-3 h-3 rounded-full bg-[#C23B22] border border-[#2A1F16]" />
-              <span className="text-[#2A1F16]">
-                Fair Floor (70%):{' '}
-                <strong className="text-[#C23B22] text-sm">₹{fairPriceFloor}/kg</strong>
-              </span>
-            </div>
-          )}
-        </div>
-      </div>
-
+    <div className="priceGraph">
+      <p className="row wrap">
+        <b>Benchmark ₹{benchmarkPrice}/kg</b>
+        {fairPriceFloor > 0 && <span>70% threshold ₹{fairPriceFloor}/kg</span>}
+      </p>
       {/* Chart Area */}
       <div className="h-64 w-full pt-2">
         <ResponsiveContainer width="100%" height="100%">
@@ -171,37 +130,8 @@ export default function PriceTrendChart({
         </ResponsiveContainer>
       </div>
 
-      {/* Advisory Insight Pill */}
-      {currentPrice > 0 && (
-        <div
-          className={`p-4 rounded-md text-sm flex items-center gap-3 border-2 shadow-hard-sm ${
-            isDistressSale
-              ? 'bg-[#F9E7E4] border-[#C23B22] text-[#C23B22]'
-              : 'bg-[#E9F2E4] border-[#3E6B2E] text-[#3E6B2E]'
-          }`}
-        >
-          {isDistressSale ? (
-            <AlertTriangle className="w-5 h-5 text-[#C23B22] shrink-0" />
-          ) : (
-            <CheckCircle2 className="w-5 h-5 text-[#3E6B2E] shrink-0" />
-          )}
-          <div className="font-semibold text-sm leading-relaxed">
-            {isDistressSale ? (
-              <p>
-                <strong className="font-black">Fair-Price Advisory:</strong> This listing is priced
-                at <strong>₹{currentPrice}/kg</strong>, which is below the district fair-price floor
-                of <strong>₹{fairPriceFloor}/kg</strong> (distress-sale threshold). Buyers are
-                encouraged to purchase directly to support the grower.
-              </p>
-            ) : (
-              <p>
-                <strong className="font-black">Fair-Price Verified:</strong> This direct price of{' '}
-                <strong>₹{currentPrice}/kg</strong> is within a healthy, remunerative market range
-                compared to the district APMC benchmark of <strong>₹{benchmarkPrice}/kg</strong>.
-              </p>
-            )}
-          </div>
-        </div>
+      {isDistressSale && (
+        <p className="changed">This price is below 70% of the district benchmark.</p>
       )}
     </div>
   );

@@ -7,7 +7,6 @@ import {
   CheckCircle2,
   Minus,
   Plus,
-  ShoppingBasket,
   Heart,
   Truck,
   MapPin,
@@ -16,7 +15,7 @@ import {
 } from 'lucide-react';
 import { useMarket, Dialog } from '../components/Market';
 import { AddressBook, AddressText } from '../components/AddressBook';
-import { Crop, imageUrl } from '../components/ListingCard';
+import { imageUrl } from '../components/ListingCard';
 import { useAuth } from '../context/AuthContext';
 import { ordersApi, shoppingApi } from '../api/client';
 import './shopping.css';
@@ -33,11 +32,12 @@ function useQuote(rows) {
   const [index, set] = useState({}),
     [version, refresh] = useState(0);
   useEffect(() => {
+    const ctl = new AbortController();
     let active = true;
     if (!ids) return;
     set({ loading: true });
     shoppingApi
-      .quote(ids.split(','))
+      .quote(ids.split(','), ctl.signal)
       .then(({ data }) => {
         if (active) set({ ids, prices: new Map(data.listings.map((l) => [l._id, l])) });
       })
@@ -46,6 +46,7 @@ function useQuote(rows) {
       });
     return () => {
       active = false;
+      ctl.abort();
     };
   }, [ids, version]);
   return {
@@ -109,18 +110,16 @@ function Product({ item, wish, checkout, toggle }) {
   const without = cart.filter((x) => x.id !== row.id);
   const liked = saved.some((x) => x.id === row.id);
   return (
-    <article className="shopItem">
-      <div className="photo">
-        {l?.images?.[0] && !failed ? (
-          <img alt="" src={imageUrl(l.images[0])} onError={() => set(true)} />
-        ) : (
-          <Crop category={l?.category} />
-        )}
-      </div>
+    <article className={'shopItem' + (l?.images?.[0] && !failed ? '' : ' noImage')}>
+      {l?.images?.[0] && !failed && (
+        <div className="photo">
+          <img loading="lazy" alt="" src={imageUrl(l.images[0])} onError={() => set(true)} />
+        </div>
+      )}
       <div className="shopInfo">
         <div className="row between wrap">
           <div className="row">
-            {!wish && !checkout && (
+            {!wish && !checkout && toggle && (
               <input
                 aria-label={'Include ' + row.crop}
                 type="checkbox"
@@ -130,11 +129,13 @@ function Product({ item, wish, checkout, toggle }) {
             )}
             <h3>{l ? <Link to={'/listings/' + row.id}>{l.crop}</Link> : row.crop}</h3>
           </div>
-          {l && <b>{money(subtotal(l, row.qty))}</b>}
+          {l && <b>{wish ? '₹' + l.pricePerKg + '/kg' : money(subtotal(l, row.qty))}</b>}
         </div>
         {l && (
           <small>
-            {l.variety} · ₹{l.pricePerKg}/kg · {row.qty} kg
+            {l.variety}
+            {!wish && ' · ₹' + l.pricePerKg + '/kg'}
+            {checkout && ' · ' + row.qty + ' kg'}
           </small>
         )}
         {l && row.price != null && l.pricePerKg !== row.price && (
@@ -162,8 +163,13 @@ function Product({ item, wish, checkout, toggle }) {
         )}
         {!checkout && (
           <div className="row wrap controls">
-            {wish
-              ? l && (
+            {wish ? (
+              without.length !== cart.length ? (
+                <span className="inBasket">
+                  In basket · {cart.find((x) => x.id === row.id).qty} kg
+                </span>
+              ) : (
+                l && (
                   <button
                     disabled={busy || invalid}
                     className="chip"
@@ -172,14 +178,15 @@ function Product({ item, wish, checkout, toggle }) {
                     Add to basket
                   </button>
                 )
-              : l && l.status === 'available' && <Quantity row={row} listing={l} />}
-            {!wish && (
+              )
+            ) : (
+              l && l.status === 'available' && <Quantity row={row} listing={l} />
+            )}
+            {!wish && !liked && (
               <button
                 disabled={busy}
                 className="textAction"
-                onClick={() =>
-                  update({ cart: without, saved: liked ? saved : [...saved, { ...row, qty: 1 }] })
-                }
+                onClick={() => update({ cart: without, saved: [...saved, { ...row, qty: 1 }] })}
               >
                 Save for later
               </button>
@@ -228,7 +235,7 @@ export default function ShoppingPage({ page }) {
   if (!ready)
     return (
       <div className="notice" role="status">
-        {error ? <button onClick={reload}>Retry loading basket</button> : 'Loading your basket…'}
+        {error ? <button onClick={reload}>Retry</button> : 'Loading…'}
       </div>
     );
   if (page === 'addresses')
@@ -238,7 +245,7 @@ export default function ShoppingPage({ page }) {
           <ArrowLeft /> My orders
         </Link>
         <h1>Address book</h1>
-        <div className="panel">
+        <div className="panel savedAddresses">
           <AddressBook />
         </div>
       </div>
@@ -260,7 +267,9 @@ export default function ShoppingPage({ page }) {
 
 function Shop({ rows, page, direct }) {
   const { cart, saved, busy, revision, reload, addresses, update, drops } = useMarket();
-  const quote = useQuote(rows);
+  const { wishlistQuote } = useMarket();
+  const current = useQuote(page === 'wishlist' ? [] : rows);
+  const quote = page === 'wishlist' ? wishlistQuote : current;
   const navigate = useNavigate();
   const [address, select] = useState(addresses[0]);
   const [method, pay] = useState('Cash on Delivery');
@@ -400,42 +409,47 @@ function Shop({ rows, page, direct }) {
     </button>
   );
   return (
-    <div className="shell shopping">
-      <Link
-        className="more"
-        to={checkout ? (direct ? '/listings/' + direct : '/basket') : '/listings'}
-      >
-        <ArrowLeft />
-        {checkout ? (direct ? 'Back to produce' : 'Back to basket') : 'Keep shopping'}
-      </Link>
+    <div className={'shell shopping shop-' + page}>
+      {(checkout || (!wish && rows.length > 0)) && (
+        <Link
+          className="more"
+          to={
+            checkout
+              ? direct
+                ? '/listings/' + direct + '?qty=' + rows[0].qty
+                : '/basket'
+              : '/listings'
+          }
+        >
+          <ArrowLeft />
+          {checkout ? (direct ? 'Back to produce' : 'Back to basket') : 'Keep shopping'}
+        </Link>
+      )}
       <div className="row between wrap">
         <h1>{title}</h1>
-        {!checkout && (
-          <Link className="chip" to={wish ? '/basket' : '/wishlist'}>
-            {wish ? <ShoppingBasket size={18} /> : <Heart size={18} />}
-            {wish ? 'Basket (' + cart.length + ')' : 'Wishlist (' + saved.length + ')'}
+        {!checkout && !wish && (
+          <Link className="chip" to="/wishlist">
+            <Heart size={18} />
+            Wishlist ({saved.length})
           </Link>
         )}
       </div>
-      {wish && (
+      {wish && drops.length > 0 && (
         <div className="row between wrap heading">
-          <p>While you browse, we compare prices with the last price you saved or acknowledged.</p>
-          {drops.length > 0 && (
-            <button
-              className="chip"
-              disabled={busy}
-              onClick={() =>
-                update({
-                  saved: saved.map((x) => ({
-                    ...x,
-                    price: drops.find((l) => l._id === x.id)?.pricePerKg ?? x.price,
-                  })),
-                })
-              }
-            >
-              Mark price drops as seen
-            </button>
-          )}
+          <button
+            className="chip"
+            disabled={busy}
+            onClick={() =>
+              update({
+                saved: saved.map((x) => ({
+                  ...x,
+                  price: drops.find((l) => l._id === x.id)?.pricePerKg ?? x.price,
+                })),
+              })
+            }
+          >
+            Mark price drops as seen
+          </button>
         </div>
       )}
       {problem && (
@@ -445,7 +459,7 @@ function Shop({ rows, page, direct }) {
       )}
       {!rows.length ? (
         <div className="notice">
-          <h2>{wish ? 'Save produce with the heart button' : 'Your basket is empty'}</h2>
+          <h2>{wish ? 'Your wishlist is empty' : 'Your basket is empty'}</h2>
           <Link className="more" to="/listings">
             Explore the marketplace <ArrowRight />
           </Link>
@@ -463,18 +477,13 @@ function Shop({ rows, page, direct }) {
           <div className="stack">
             {checkout && (
               <>
-                <nav className="steps" aria-label="Checkout steps">
+                <ol className="steps" aria-label="Checkout steps">
                   {['Delivery', 'Payment', 'Review'].map((name, i) => (
-                    <button
-                      key={name}
-                      disabled={placing || i + 1 > step}
-                      aria-current={step === i + 1 ? 'step' : undefined}
-                      onClick={() => next(i + 1)}
-                    >
+                    <li key={name} aria-current={step === i + 1 ? 'step' : undefined}>
                       {i + 1}. {name}
-                    </button>
+                    </li>
                   ))}
-                </nav>
+                </ol>
                 {step === 1 ? (
                   <div className="panel">
                     <h2>Delivery address</h2>
@@ -487,7 +496,11 @@ function Shop({ rows, page, direct }) {
                         <MapPin size={18} />
                         Deliver to
                       </b>
-                      <button disabled={placing} onClick={() => next(1)}>
+                      <button
+                        disabled={placing}
+                        aria-label="Edit delivery address"
+                        onClick={() => next(1)}
+                      >
                         Edit
                       </button>
                     </div>
@@ -530,7 +543,11 @@ function Shop({ rows, page, direct }) {
                         <CreditCard size={18} />
                         {method}
                       </b>
-                      <button disabled={placing} onClick={() => next(2)}>
+                      <button
+                        disabled={placing}
+                        aria-label="Edit payment method"
+                        onClick={() => next(2)}
+                      >
                         Edit
                       </button>
                     </div>
@@ -538,8 +555,7 @@ function Shop({ rows, page, direct }) {
                       {method === 'Razorpay'
                         ? 'Complete payment after placing the order.'
                         : 'Pay each grower directly.'}{' '}
-                      This places {items.length} independently tracked order
-                      {items.length === 1 ? '' : 's'}.
+                      {items.length > 1 && 'Each item is tracked separately.'}
                     </p>
                     {unknown > 0 && (
                       <label className="row feeNotice">
@@ -556,24 +572,25 @@ function Shop({ rows, page, direct }) {
                 )}
               </>
             )}
-            {[...groups].map(([id, group]) => (
-              <div className="panel farmGroup" key={id || 'unavailable'}>
-                <div className="row between">
-                  <b>{group[0].l?.farmerId?.name || 'Unavailable'}</b>
-                  <small>{group[0].l?.farmerId?.location?.district}</small>
+            {(!checkout || step === 3 || invalid) &&
+              [...groups].map(([id, group]) => (
+                <div className="panel farmGroup" key={id || 'unavailable'}>
+                  <div className="row between">
+                    <b>{group[0].l?.farmerId?.name || 'Unavailable'}</b>
+                    <small>{group[0].l?.farmerId?.location?.district}</small>
+                  </div>
+                  {group.map((item) => (
+                    <Product
+                      key={item.row.id}
+                      item={item}
+                      checkout={checkout}
+                      wish={wish}
+                      toggle={rows.length > 1 || !item.selected ? toggle : null}
+                    />
+                  ))}
                 </div>
-                {group.map((item) => (
-                  <Product
-                    key={item.row.id}
-                    item={item}
-                    checkout={checkout}
-                    wish={wish}
-                    toggle={toggle}
-                  />
-                ))}
-              </div>
-            ))}
-            {!wish && !checkout && (
+              ))}
+            {!wish && !checkout && rows.length > 1 && (
               <button className="textAction" onClick={() => confirm(true)}>
                 Clear basket
               </button>
@@ -607,18 +624,14 @@ function Shop({ rows, page, direct }) {
                     : 'Select at least one item.'}
                 </p>
               )}
-              {button}
-              <small>Prices and quantities are checked again when you place your order.</small>
+              <div className="buybar checkoutAction">
+                <b>
+                  {amount}
+                  {unknown ? ' + fees' : ''}
+                </b>
+                {button}
+              </div>
             </aside>
-          )}
-          {!wish && (
-            <div className="buybar">
-              <b>
-                {amount}
-                {unknown ? ' + fees' : ''}
-              </b>
-              {button}
-            </div>
           )}
         </div>
       )}

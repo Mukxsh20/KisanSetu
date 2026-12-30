@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from './AuthContext';
 import { shoppingApi } from '../api/client';
 
@@ -22,23 +22,37 @@ export function useShopping(show) {
     [busy, setBusy] = useState(false),
     [error, warn] = useState('');
   const [drops, setDrops] = useState([]);
+  const [wishlistQuote, quoteWishlist] = useState({});
+  const [attempt, retry] = useState(0);
   const [tick, refresh] = useState(0);
   const current = useRef(0);
   const lock = useRef(false);
   const ready = !loading && data?.key === key;
   const { cart, saved, addresses, revision } = ready ? data : empty;
+  const { pathname } = useLocation();
+  const pauseAlerts = pathname === '/checkout' || pathname === '/addresses';
+  const lastQuote = useRef(null);
   const watch = JSON.stringify(saved.map((x) => [x.id, x.price]));
   useEffect(() => {
     const prices = new Map(JSON.parse(watch));
     if (!prices.size) {
+      lastQuote.current = null;
+      quoteWishlist({});
       setDrops([]);
       return;
     }
-    let active = true;
+    if (pauseAlerts) return;
+    const ctl = new AbortController();
+    let active = true,
+      pending = false;
+    const ids = [...prices.keys()].join(',');
     async function check() {
-      if (document.hidden) return;
+      if (document.hidden || pending) return;
+      pending = true;
       try {
-        const { data } = await shoppingApi.quote([...prices.keys()]);
+        const { data } = await shoppingApi.quote([...prices.keys()], ctl.signal);
+        if (active) lastQuote.current = { watch, key, attempt, at: Date.now() };
+        if (active) quoteWishlist({ ids, prices: new Map(data.listings.map((l) => [l._id, l])) });
         if (active)
           setDrops(
             data.listings.filter(
@@ -46,18 +60,29 @@ export function useShopping(show) {
             ),
           );
       } catch {
-        /* Retry on focus or the next scheduled refresh. */
+        if (active) quoteWishlist({ ids, problem: true });
+      } finally {
+        pending = false;
       }
     }
-    check();
+    const last = lastQuote.current;
+    if (
+      !last ||
+      last.watch !== watch ||
+      last.key !== key ||
+      last.attempt !== attempt ||
+      Date.now() - last.at > 30000
+    )
+      check();
     const timer = setInterval(check, 120000);
-    window.addEventListener('focus', check);
+    document.addEventListener('visibilitychange', check);
     return () => {
       active = false;
       clearInterval(timer);
-      window.removeEventListener('focus', check);
+      ctl.abort();
+      document.removeEventListener('visibilitychange', check);
     };
-  }, [watch, key]);
+  }, [watch, key, attempt, pauseAlerts]);
   function reload() {
     refresh((n) => n + 1);
   }
@@ -174,6 +199,14 @@ export function useShopping(show) {
   }
   return {
     drops,
+    wishlistQuote: {
+      ...wishlistQuote,
+      loading: wishlistQuote.ids !== saved.map((x) => x.id).join(','),
+      retry: () => {
+        quoteWishlist({});
+        retry((n) => n + 1);
+      },
+    },
     cart,
     saved,
     addresses,
