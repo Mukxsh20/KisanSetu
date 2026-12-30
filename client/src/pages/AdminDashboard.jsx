@@ -73,7 +73,8 @@ function Review({ kind, refresh, tick }) {
           .then((r) => {
             if (current) {
               lastSearch.current = q;
-              set(r.data);
+              if (page > 1 && page > r.data.pages) go(Math.max(1, r.data.pages));
+              else set(r.data);
             }
           })
           .catch((e) => {
@@ -360,7 +361,7 @@ function Review({ kind, refresh, tick }) {
               <textarea className="field" required name="reason" minLength={3} maxLength={500} />
             </label>
             {error && <p role="alert">{error}</p>}
-            <button className="action" disabled={busy}>
+            <button type="submit" className="action" disabled={busy}>
               {actions[decision.action]}
             </button>
           </form>

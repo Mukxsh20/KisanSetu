@@ -67,6 +67,7 @@ async function findUserByIdentifier(identifier) {
   if (!identifier) return null;
   const trimmed = identifier.trim();
   const lower = trimmed.toLowerCase();
+  if (lower.includes('@')) return Admin.findOne({ email: lower });
 
   const query = {
     $or: [{ username: lower }, { phone: trimmed }],

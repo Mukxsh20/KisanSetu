@@ -133,12 +133,14 @@ router.get(
       if (state === 'verified') filter.verified = true;
       if (state === 'suspended') filter.suspended = true;
     } else if (Model === Listing) {
+      filter.demo = { $ne: true };
       fields =
         'crop variety hidden paused flagged flagReason pricePerKg districtBenchmarkPrice quantityKg farmerId availableFrom location.district status +moderationNote';
       filter.archived = { $ne: true };
       if (['flagged', 'hidden', 'paused'].includes(state)) filter[state] = true;
       search = ['crop', 'variety', 'location.district'];
     } else if (Model === Order) {
+      filter.paymentMethod = { $ne: 'Demo checkout' };
       fields =
         'crop listingId buyerId farmerId quantityKg totalAmount deliveryFee deliveryAddress.district paymentStatus paymentMethod gatewayOrder gatewayPayment gatewayRefund status refund dispute createdAt';
       search = ['crop', 'deliveryAddress.district', 'dispute.reason'];

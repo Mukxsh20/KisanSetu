@@ -181,201 +181,224 @@ export default function FarmerDashboard() {
                 <p className="notice">No orders yet.</p>
               ) : (
                 <div className="space-y-5">
-                  {orders.map((order) => (
-                    <div key={order._id} className="panel farmOrder space-y-4">
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b-2 border-[#2A1F16]/15">
-                        <div>
-                          <div className="flex flex-wrap items-center gap-2 flex-wrap">
-                            <h4 className="font-display font-bold text-[#2A1F16] text-lg sm:text-xl">
-                              {order.crop || order.listingId?.crop} (
-                              {order.variety || order.listingId?.variety || 'Produce'})
-                            </h4>
-                            <StatusBadge type="order" status={order.status} />
-                            {order.refund?.status !== 'received' &&
-                              (order.status !== 'cancelled' || order.paymentStatus === 'paid') && (
-                                <StatusBadge type="payment" status={order.paymentStatus} />
+                  {orders.map((order) =>
+                    order.paymentMethod === 'Demo checkout' ? (
+                      <article key={order._id} className="panel farmOrder space-y-3">
+                        <div className="row wrap between">
+                          <h4>
+                            {order.crop} · {order.quantityKg} kg
+                          </h4>
+                          <StatusBadge type="order" status={order.status} />
+                        </div>
+                        <p>
+                          Demo order #{order._id.slice(-6).toUpperCase()} · No payment or delivery
+                        </p>
+                        {order.status === 'pending' && (
+                          <button
+                            className="chip"
+                            onClick={() => handleUpdateOrderStatus(order._id, 'cancelled')}
+                          >
+                            Cancel demo order
+                          </button>
+                        )}
+                      </article>
+                    ) : (
+                      <div key={order._id} className="panel farmOrder space-y-4">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b-2 border-[#2A1F16]/15">
+                          <div>
+                            <div className="flex flex-wrap items-center gap-2 flex-wrap">
+                              <h4 className="font-display font-bold text-[#2A1F16] text-lg sm:text-xl">
+                                {order.crop || order.listingId?.crop} (
+                                {order.variety || order.listingId?.variety || 'Produce'})
+                              </h4>
+                              <StatusBadge type="order" status={order.status} />
+                              {order.refund?.status !== 'received' &&
+                                (order.status !== 'cancelled' ||
+                                  order.paymentStatus === 'paid') && (
+                                  <StatusBadge type="payment" status={order.paymentStatus} />
+                                )}
+                            </div>
+                            <p className="text-xs text-[#7A6652] mt-1 font-mono font-medium">
+                              Order #{order._id.slice(-6).toUpperCase()} • Placed on{' '}
+                              {new Date(order.createdAt).toLocaleDateString('en-IN', {
+                                month: 'short',
+                                day: 'numeric',
+                                year: 'numeric',
+                              })}
+                            </p>
+                          </div>
+
+                          <div className="text-left sm:text-right">
+                            <p className="font-display text-2xl sm:text-3xl font-black text-[#2A1F16]">
+                              {money(order.totalAmount)}
+                            </p>
+                            <p className="text-sm text-[#4E3C2D] font-mono font-bold">
+                              {order.quantityKg} kg @ ₹{order.agreedPrice}/kg
+                            </p>
+                          </div>
+                        </div>
+
+                        <details className="orderNotes">
+                          <summary>Buyer and delivery details</summary>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs bg-[#F6EEDC] p-4 rounded-md border-2 border-[#2A1F16] shadow-hard-sm text-[#2A1F16]">
+                            <div>
+                              <p className="text-[#7A6652] font-bold mb-0.5 font-mono uppercase tracking-wider">
+                                Buyer Contact
+                              </p>
+                              <p className="font-bold text-[#2A1F16] text-sm">
+                                {order.buyerId?.name || 'Buyer'}
+                              </p>
+                              <p className="text-[#4E3C2D] mt-0.5 font-medium">
+                                Phone{' '}
+                                {order.deliveryAddress?.contactPhone ||
+                                  order.buyerId?.phone ||
+                                  'Unavailable'}
+                              </p>
+                            </div>
+                            <div>
+                              <p className="text-[#7A6652] font-bold mb-0.5 font-mono uppercase tracking-wider">
+                                Delivery Destination
+                              </p>
+                              <p className="text-[#2A1F16] font-medium">
+                                {order.deliveryAddress?.street}, {order.deliveryAddress?.district},{' '}
+                                {order.deliveryAddress?.state} - {order.deliveryAddress?.pincode}
+                              </p>
+                              <p className="text-[#3E6B2E] mt-1 font-bold">{order.paymentMethod}</p>
+                            </div>
+                          </div>
+                        </details>
+                        {order.refund?.status && (
+                          <div className="panel">
+                            <b>Refund {order.refund.status}</b>
+                            <p>{order.refund.reason}</p>
+                            {order.refund.status === 'requested' && (
+                              <div className="row wrap">
+                                {['approve', 'decline'].map((action) => (
+                                  <button
+                                    className="chip"
+                                    key={action}
+                                    onClick={async () => {
+                                      if (
+                                        !window.confirm(
+                                          action === 'approve'
+                                            ? order.paymentMethod === 'Razorpay'
+                                              ? 'Submit a full refund to Razorpay? This can return real funds.'
+                                              : 'Agree to refund the full amount directly? This does not transfer money.'
+                                            : 'Decline this refund request?',
+                                        )
+                                      )
+                                        return;
+                                      try {
+                                        await ordersApi.refund(order._id, { action });
+                                        loadData();
+                                      } catch (err) {
+                                        setToast({
+                                          type: 'error',
+                                          message:
+                                            err.response?.data?.message || 'Refresh and try again.',
+                                        });
+                                      }
+                                    }}
+                                  >
+                                    {action === 'approve' ? 'Approve refund' : 'Decline'}
+                                  </button>
+                                ))}
+                              </div>
+                            )}
+                            {order.paymentMethod !== 'Razorpay' &&
+                              order.refund.status === 'approved' && (
+                                <p>
+                                  Return the payment directly to the buyer. They can confirm receipt
+                                  in My orders.
+                                </p>
                               )}
                           </div>
-                          <p className="text-xs text-[#7A6652] mt-1 font-mono font-medium">
-                            Order #{order._id.slice(-6).toUpperCase()} • Placed on{' '}
-                            {new Date(order.createdAt).toLocaleDateString('en-IN', {
-                              month: 'short',
-                              day: 'numeric',
-                              year: 'numeric',
-                            })}
-                          </p>
-                        </div>
-
-                        <div className="text-left sm:text-right">
-                          <p className="font-display text-2xl sm:text-3xl font-black text-[#2A1F16]">
-                            {money(order.totalAmount)}
-                          </p>
-                          <p className="text-sm text-[#4E3C2D] font-mono font-bold">
-                            {order.quantityKg} kg @ ₹{order.agreedPrice}/kg
-                          </p>
-                        </div>
-                      </div>
-
-                      <details className="orderNotes">
-                        <summary>Buyer and delivery details</summary>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs bg-[#F6EEDC] p-4 rounded-md border-2 border-[#2A1F16] shadow-hard-sm text-[#2A1F16]">
-                          <div>
-                            <p className="text-[#7A6652] font-bold mb-0.5 font-mono uppercase tracking-wider">
-                              Buyer Contact
-                            </p>
-                            <p className="font-bold text-[#2A1F16] text-sm">
-                              {order.buyerId?.name || 'Buyer'}
-                            </p>
-                            <p className="text-[#4E3C2D] mt-0.5 font-medium">
-                              Phone{' '}
-                              {order.deliveryAddress?.contactPhone ||
-                                order.buyerId?.phone ||
-                                'Unavailable'}
-                            </p>
-                          </div>
-                          <div>
-                            <p className="text-[#7A6652] font-bold mb-0.5 font-mono uppercase tracking-wider">
-                              Delivery Destination
-                            </p>
-                            <p className="text-[#2A1F16] font-medium">
-                              {order.deliveryAddress?.street}, {order.deliveryAddress?.district},{' '}
-                              {order.deliveryAddress?.state} - {order.deliveryAddress?.pincode}
-                            </p>
-                            <p className="text-[#3E6B2E] mt-1 font-bold">{order.paymentMethod}</p>
-                          </div>
-                        </div>
-                      </details>
-                      {order.refund?.status && (
-                        <div className="panel">
-                          <b>Refund {order.refund.status}</b>
-                          <p>{order.refund.reason}</p>
-                          {order.refund.status === 'requested' && (
-                            <div className="row wrap">
-                              {['approve', 'decline'].map((action) => (
+                        )}
+                        <OnlinePayment order={order} refresh={loadData} />
+                        <Dispute order={order} refresh={loadData} />
+                        <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+                          {order.timeline?.length > 0 && (
+                            <details className="orderNotes">
+                              <summary>Order history</summary>
+                              {order.timeline.map((e, i) => (
+                                <p key={i}>
+                                  {new Date(e.timestamp).toLocaleString('en-IN', {
+                                    timeZone: 'Asia/Kolkata',
+                                  })}{' '}
+                                  · {e.note}
+                                </p>
+                              ))}
+                            </details>
+                          )}
+                          <div className="flex flex-wrap items-center gap-2">
+                            {order.status === 'pending' && (
+                              <>
                                 <button
-                                  className="chip"
-                                  key={action}
-                                  onClick={async () => {
+                                  disabled={
+                                    order.paymentMethod === 'Razorpay' &&
+                                    order.paymentStatus !== 'paid'
+                                  }
+                                  onClick={() => handleUpdateOrderStatus(order._id, 'confirmed')}
+                                  className="btn-mandi-primary min-h-[40px] text-xs px-4"
+                                >
+                                  <CheckCircle2 className="w-4 h-4 text-[#2A1F16]" />
+                                  <span>Confirm Order</span>
+                                </button>
+                                <button
+                                  onClick={() => {
                                     if (
-                                      !window.confirm(
-                                        action === 'approve'
-                                          ? order.paymentMethod === 'Razorpay'
-                                            ? 'Submit a full refund to Razorpay? This can return real funds.'
-                                            : 'Agree to refund the full amount directly? This does not transfer money.'
-                                          : 'Decline this refund request?',
+                                      order.paymentMethod !== 'Razorpay' ||
+                                      window.confirm(
+                                        'Decline this order and refund any captured payment?',
                                       )
                                     )
-                                      return;
-                                    try {
-                                      await ordersApi.refund(order._id, { action });
-                                      loadData();
-                                    } catch (err) {
-                                      setToast({
-                                        type: 'error',
-                                        message:
-                                          err.response?.data?.message || 'Refresh and try again.',
-                                      });
+                                      handleUpdateOrderStatus(order._id, 'cancelled');
+                                  }}
+                                  className="btn-mandi-outline min-h-[40px] text-xs px-3 text-[#C23B22] hover:bg-[#F9E7E4]"
+                                >
+                                  Decline
+                                </button>
+                              </>
+                            )}
+
+                            {order.status === 'confirmed' && (
+                              <button
+                                onClick={() => handleUpdateOrderStatus(order._id, 'in_transit')}
+                                className="btn-mandi-primary min-h-[40px] text-xs px-4 bg-[#E9A319]"
+                              >
+                                <Truck className="w-4 h-4 text-[#2A1F16]" />
+                                <span>Dispatch / Mark In-Transit</span>
+                              </button>
+                            )}
+
+                            {order.paymentMethod !== 'Razorpay' &&
+                              order.status === 'delivered' &&
+                              order.paymentStatus === 'pending' && (
+                                <button
+                                  className="btn-mandi-primary"
+                                  onClick={() => {
+                                    if (window.confirm('Have you received the full payment?')) {
+                                      handleUpdateOrderStatus(order._id, 'delivered', 'paid');
                                     }
                                   }}
                                 >
-                                  {action === 'approve' ? 'Approve refund' : 'Decline'}
+                                  Confirm payment received
                                 </button>
-                              ))}
-                            </div>
-                          )}
-                          {order.paymentMethod !== 'Razorpay' &&
-                            order.refund.status === 'approved' && (
-                              <p>
-                                Return the payment directly to the buyer. They can confirm receipt
-                                in My orders.
-                              </p>
-                            )}
-                        </div>
-                      )}
-                      <OnlinePayment order={order} refresh={loadData} />
-                      <Dispute order={order} refresh={loadData} />
-                      <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-                        {order.timeline?.length > 0 && (
-                          <details className="orderNotes">
-                            <summary>Order history</summary>
-                            {order.timeline.map((e, i) => (
-                              <p key={i}>
-                                {new Date(e.timestamp).toLocaleString('en-IN', {
-                                  timeZone: 'Asia/Kolkata',
-                                })}{' '}
-                                · {e.note}
-                              </p>
-                            ))}
-                          </details>
-                        )}
-                        <div className="flex flex-wrap items-center gap-2">
-                          {order.status === 'pending' && (
-                            <>
+                              )}
+                            {order.status === 'in_transit' && (
                               <button
-                                disabled={
-                                  order.paymentMethod === 'Razorpay' &&
-                                  order.paymentStatus !== 'paid'
-                                }
-                                onClick={() => handleUpdateOrderStatus(order._id, 'confirmed')}
-                                className="btn-mandi-primary min-h-[40px] text-xs px-4"
+                                onClick={() => handleUpdateOrderStatus(order._id, 'delivered')}
+                                className="btn-mandi-primary min-h-[40px] text-xs px-4 bg-[#3E6B2E] text-[#FDFBF7]"
                               >
-                                <CheckCircle2 className="w-4 h-4 text-[#2A1F16]" />
-                                <span>Confirm Order</span>
-                              </button>
-                              <button
-                                onClick={() => {
-                                  if (
-                                    order.paymentMethod !== 'Razorpay' ||
-                                    window.confirm(
-                                      'Decline this order and refund any captured payment?',
-                                    )
-                                  )
-                                    handleUpdateOrderStatus(order._id, 'cancelled');
-                                }}
-                                className="btn-mandi-outline min-h-[40px] text-xs px-3 text-[#C23B22] hover:bg-[#F9E7E4]"
-                              >
-                                Decline
-                              </button>
-                            </>
-                          )}
-
-                          {order.status === 'confirmed' && (
-                            <button
-                              onClick={() => handleUpdateOrderStatus(order._id, 'in_transit')}
-                              className="btn-mandi-primary min-h-[40px] text-xs px-4 bg-[#E9A319]"
-                            >
-                              <Truck className="w-4 h-4 text-[#2A1F16]" />
-                              <span>Dispatch / Mark In-Transit</span>
-                            </button>
-                          )}
-
-                          {order.paymentMethod !== 'Razorpay' &&
-                            order.status === 'delivered' &&
-                            order.paymentStatus === 'pending' && (
-                              <button
-                                className="btn-mandi-primary"
-                                onClick={() => {
-                                  if (window.confirm('Have you received the full payment?')) {
-                                    handleUpdateOrderStatus(order._id, 'delivered', 'paid');
-                                  }
-                                }}
-                              >
-                                Confirm payment received
+                                <CheckCircle2 className="w-4 h-4 text-[#FDFBF7]" />
+                                <span>Confirm Delivery</span>
                               </button>
                             )}
-                          {order.status === 'in_transit' && (
-                            <button
-                              onClick={() => handleUpdateOrderStatus(order._id, 'delivered')}
-                              className="btn-mandi-primary min-h-[40px] text-xs px-4 bg-[#3E6B2E] text-[#FDFBF7]"
-                            >
-                              <CheckCircle2 className="w-4 h-4 text-[#FDFBF7]" />
-                              <span>Confirm Delivery</span>
-                            </button>
-                          )}
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  ))}
+                    ),
+                  )}
                 </div>
               )}
             </div>

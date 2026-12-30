@@ -1052,6 +1052,19 @@ test('Demo inventory is additive, rejects real payments and releases stock on ca
   const result = await checkout('Demo checkout');
   assert.equal(result.status, 201);
   const { order } = await result.json();
+  const administratorSession = await request('auth/login', {
+    method: 'POST',
+    data: { identifier: '9999999999', password: 'admin123' },
+  });
+  const adminCookie = administratorSession.headers.get('set-cookie').split(';')[0];
+  for (const [kind, id] of [
+    ['listings', demo._id],
+    ['orders', order._id],
+  ]) {
+    const queue = await request('desk/queue/' + kind + '?q=' + id, { cookie: adminCookie });
+    assert.equal(queue.status, 200);
+    assert.equal((await queue.json()).total, 0);
+  }
   assert.deepEqual(await seed(), { Farmer: 0, Listing: 0 });
   assert.equal((await Listing.findById(demo._id)).quantityKg, demo.quantityKg - 1);
   assert.equal(

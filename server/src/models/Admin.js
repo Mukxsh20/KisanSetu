@@ -15,11 +15,19 @@ const GeoSchema = new mongoose.Schema(
       default: [77.209, 28.6139], // Default Krishi Bhawan, Delhi [lng, lat]
     },
   },
-  { _id: false }
+  { _id: false },
 );
 
 const AdminSchema = new mongoose.Schema(
   {
+    email: {
+      type: String,
+      trim: true,
+      lowercase: true,
+      unique: true,
+      sparse: true,
+      maxlength: 254,
+    },
     username: {
       type: String,
       required: [true, 'Username is required'],
@@ -76,7 +84,7 @@ const AdminSchema = new mongoose.Schema(
   {
     collection: 'admins',
     timestamps: true,
-  }
+  },
 );
 
 // Compare password helper

@@ -176,6 +176,13 @@ async function createOrder(req, res) {
   }
 }
 
+function orderForViewer(order, user) {
+  if (order.paymentMethod !== 'Demo checkout' || ['buyer', 'consumer'].includes(user.role))
+    return order;
+  const { buyerId, deliveryAddress, ...details } = order.toObject();
+  return details;
+}
+
 // GET /api/orders/mine (Role-aware: Farmer sees sales, Buyer/Consumer sees purchases, Admin sees all)
 const getMyOrders = async (req, res) => {
   try {
@@ -244,7 +251,7 @@ const getMyOrders = async (req, res) => {
       totalCount,
       totalPages: Math.ceil(totalCount / limitNum) || 1,
       currentPage: pageNum,
-      orders,
+      orders: orders.map((order) => orderForViewer(order, req.user)),
     });
   } catch (error) {
     return res.status(500).json({
@@ -280,7 +287,7 @@ const getOrderById = async (req, res) => {
 
     return res.status(200).json({
       success: true,
-      order,
+      order: orderForViewer(order, req.user),
     });
   } catch (error) {
     return res.status(500).json({
@@ -375,7 +382,10 @@ async function updateOrderStatus(req, res) {
         );
       return order.save({ session });
     });
-    return res.json({ success: true, order: await payments.settle(updated) });
+    return res.json({
+      success: true,
+      order: orderForViewer(await payments.settle(updated), req.user),
+    });
   } catch (error) {
     return orderError(res, error);
   }
@@ -386,7 +396,10 @@ const getFarmerEarnings = async (req, res) => {
   try {
     const farmerId = req.user._id;
 
-    const orders = await Order.find({ farmerId }).populate('listingId', 'crop variety');
+    const orders = await Order.find({ farmerId, paymentMethod: { $ne: 'Demo checkout' } }).populate(
+      'listingId',
+      'crop variety',
+    );
 
     let totalGMV = 0;
     let completedGMV = 0;

@@ -67,7 +67,7 @@ export default function LoginPage() {
                 htmlFor="username"
                 className="block text-xs font-bold text-soil mb-1.5 font-mono"
               >
-                Username or Phone Number
+                Username, email or phone
               </label>
               <div className="relative">
                 <User className="w-4 h-4 text-soil absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -76,7 +76,7 @@ export default function LoginPage() {
                   autoComplete="username"
                   type="text"
                   required
-                  placeholder="Username or phone"
+                  placeholder="Username, email or phone"
                   value={identifier}
                   onChange={(e) => setIdentifier(e.target.value)}
                   className="input-mandi input-with-icon w-full text-sm"

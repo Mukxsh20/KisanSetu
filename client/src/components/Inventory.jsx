@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Dialog, categories, useWords } from './Market';
 import { deskApi, listingsApi, trendsApi } from '../api/client';
 import { Export, day, money, problem, csvFile } from './Dashboard';
-import { Crop, imageUrl } from './ListingCard';
+import { ProducePhoto } from './ListingCard';
 import { Pencil, Pause, Play, Trash2 } from 'lucide-react';
 const dateInput = (d) => (d ? new Date(d).toISOString().slice(0, 10) : '');
 const today = () => new Date(Date.now() + 19800000).toISOString().slice(0, 10);
@@ -508,11 +508,7 @@ export function Inventory({ rows, user, modal, setModal, finish, filter, setFilt
         <article className="panel deskRow" key={l._id}>
           <div className="row stock">
             <div className="photo">
-              {l.images?.length ? (
-                <img loading="lazy" alt="" src={imageUrl(l.images[0])} />
-              ) : (
-                <Crop category={l.category} />
-              )}
+              <ProducePhoto listing={l} />
             </div>
             <div>
               <div className="row wrap">

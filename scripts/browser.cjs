@@ -334,9 +334,12 @@ async function check() {
     await click('Yes, cancel order');
     await demoOrder.getByText('Cancelled', { exact: true }).waitFor();
     await page.setViewportSize({ width: 1440, height: 920 });
+    await mongoose
+      .model('Admin')
+      .updateOne({ phone: '9999999999' }, { $set: { email: 'owner@example.test' } });
     for (const [role, phone, password] of [
       ['farmer', '9876543210', 'password123'],
-      ['admin', '9999999999', 'admin123'],
+      ['admin', 'Owner@example.test', 'admin123'],
     ]) {
       requests.length = 0;
       await page.context().clearCookies();
@@ -369,6 +372,28 @@ async function check() {
         const file = page.waitForEvent('download');
         await exportMenu.selectOption(role === 'admin' ? 'xlsx' : 'csv');
         assert.match((await file).suggestedFilename(), role === 'admin' ? /\.xlsx$/ : /\.csv$/);
+      }
+      if (role === 'admin') {
+        for (const tab of ['buyers', 'orders', 'disputes', 'listings']) {
+          await section.selectOption(tab);
+          await page.locator('.deskRow, .deskStack .notice').first().waitFor();
+          await audit('admin ' + tab);
+        }
+        const listing = await mongoose
+          .model('Listing')
+          .findOne({ archived: { $ne: true }, hidden: { $ne: true }, demo: { $ne: true } });
+        await page.getByLabel('Search records').fill(String(listing._id));
+        await page.getByText('1 record', { exact: true }).waitFor();
+        for (const action of ['Hide listing', 'Restore listing']) {
+          await page.locator('.deskRow').getByText(action, { exact: true }).click();
+          await page.locator('dialog textarea').fill('Isolated dashboard test');
+          await page.locator('dialog button[type=submit]').click();
+          await page.locator('dialog').waitFor({ state: 'hidden' });
+        }
+        await section.selectOption('audit');
+        await page.getByLabel('Search records').fill(String(listing._id));
+        await page.getByText('Isolated dashboard test', { exact: true }).nth(1).waitFor();
+        await audit('admin audit log');
       }
       if (role === 'farmer') {
         await section.selectOption('payments');
