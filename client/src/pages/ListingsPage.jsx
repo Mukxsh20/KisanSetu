@@ -62,16 +62,17 @@ export default function ListingsPage() {
   React.useEffect(() => {
     if (previous.current.district !== district || previous.current.coords !== coords) {
       previous.current = { district, coords };
-      if (page > 1) update('page', '');
+      if (page > 1 || get('radius')) update('radius', '');
     }
   }, [district, coords]);
+  const changing = previous.current.district !== district || previous.current.coords !== coords;
   const data = useListings({
-    ...(nearby || district ? local : {}),
+    ...(changing || nearby || district ? local : {}),
     ...Object.fromEntries(active),
-    page,
+    page: changing ? 1 : page,
     limit: 12,
     sort,
-    maxDistanceKm: nearby ? radius : undefined,
+    maxDistanceKm: changing && coords ? '100' : nearby ? radius : undefined,
   });
   const [routes, setRoutes] = useState(null);
   const scope = JSON.stringify([
@@ -214,18 +215,14 @@ export default function ListingsPage() {
             <X size={15} />
           </button>
         ))}
-        {(district || coords) && (
-          <button className="chip" onClick={() => choose('')}>
-            {district || (radius === 'all' ? 'Pan India' : radius + ' km')}
-            <X size={15} />
-          </button>
-        )}
       </div>
       <Results data={data}>
         {!data.listings.length ? (
           <div className="notice">
             {w('No matching produce', 'कोई फसल नहीं मिली', 'ਕੋਈ ਫ਼ਸਲ ਨਹੀਂ ਮਿਲੀ')}{' '}
-            <button onClick={reset}>Clear filters</button>
+            {(active.length > 0 || coords || district) && (
+              <button onClick={reset}>Clear filters</button>
+            )}
           </div>
         ) : (
           <>

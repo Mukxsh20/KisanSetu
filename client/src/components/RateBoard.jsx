@@ -28,7 +28,8 @@ export default function RateBoard({ listings, centre }) {
   const { nearest, district } = useMarket();
   const [preferred, setPreferred] = useState(() => {
     try {
-      return cities.find((c) => c.name === localStorage.getItem('ksRatesCity'))?.name || '';
+      const saved = localStorage.getItem('ksRatesCity');
+      return cities.find((c) => c.name === saved)?.name || '';
     } catch {
       return '';
     }
@@ -125,7 +126,7 @@ export default function RateBoard({ listings, centre }) {
       )}
       <p>
         {w(
-          'AGMARKNET district averages use reported modal prices per kg. Dates show the trading day. Rates older than seven days are marked stale. Estimates use stored or default prices.',
+          'District averages per kg. Rates over seven days old are marked stale.',
           'AGMARKNET से जिले के औसत भाव प्रति किलो। अन्य भाव अनुमानित हैं।',
           'AGMARKNET ਦੇ ਜ਼ਿਲ੍ਹਾ ਔਸਤ ਭਾਅ ਪ੍ਰਤੀ ਕਿਲੋ। ਹੋਰ ਭਾਅ ਅਨੁਮਾਨ ਹਨ।',
         )}

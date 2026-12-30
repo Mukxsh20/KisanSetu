@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from './AuthContext';
 import { shoppingApi } from '../api/client';
 
@@ -14,6 +15,7 @@ function merge(rows, extra) {
   return [...rows, ...extra.filter((item) => !rows.some((x) => x.id === item.id))];
 }
 export function useShopping(show) {
+  const navigate = useNavigate();
   const { user, loading, isBuyer } = useAuth();
   const key = isBuyer ? user._id : 'guest';
   const [data, set] = useState(null),
@@ -161,7 +163,7 @@ export function useShopping(show) {
           : [...cart, item],
       })
     )
-      show('cart');
+      navigate('/basket');
   }
   function favorite(l) {
     return update({

@@ -125,8 +125,7 @@ export function RoadComparison({ matches, coords, listings, loading, onResult, r
         {busy ? 'Calculating routes…' : result ? 'Refresh road times' : 'Compare road times'}
       </button>
       <small>
-        Shares rounded locations (about 100 m) with <a href="https://project-osrm.org/">OSRM</a> for
-        this comparison. ©{' '}
+        Sends approximate locations to <a href="https://project-osrm.org/">OSRM</a> for routing. ©{' '}
         <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>.
       </small>
       {fastest && (
@@ -141,11 +140,8 @@ export function RoadComparison({ matches, coords, listings, loading, onResult, r
       <p role="status">
         {result && <>Estimated arrivals assume departure at {result.departed} IST. </>}
         {result?.error ? 'Some routes could not be loaded. Retry later. ' : ''}
-        {result
-          ? 'Centres with routes are ordered by drive time. Farm routes cover this page. '
-          : ''}
-        Drive times exclude traffic, packing and stops. Sort by Fastest delivery to compare seller
-        estimates. Mandis do not offer confirmed delivery here.
+        {result &&
+          'Driving only, excluding stops, traffic and packing. Check the grower’s delivery estimate before ordering.'}
       </p>
     </div>
   );

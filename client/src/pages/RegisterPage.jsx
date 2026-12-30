@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { useLanguage } from '../context/LanguageContext';
 import {
   Sprout,
   ShoppingBag,
@@ -33,7 +32,6 @@ for (const c of cities)
     POPULAR_DISTRICTS.push({ ...c, coords: c.point });
 export default function RegisterPage() {
   const { register } = useAuth();
-  const { t } = useLanguage();
   const navigate = useNavigate();
 
   const from = useLocation().state?.from?.pathname;
@@ -71,9 +69,7 @@ export default function RegisterPage() {
       navigator.geolocation.getCurrentPosition(
         (pos) => {
           setCoords([pos.coords.longitude, pos.coords.latitude]);
-          setGeoStatus(
-            `GPS Locked: [${pos.coords.latitude.toFixed(4)}, ${pos.coords.longitude.toFixed(4)}]`,
-          );
+          setGeoStatus('Location detected');
         },
         (err) => {
           setGeoStatus('GPS access denied. Using district center.');
@@ -126,19 +122,13 @@ export default function RegisterPage() {
   };
 
   return (
-    <div className="min-h-[85vh] flex items-center justify-center px-4 py-12">
+    <div className="min-h-[85vh] flex items-center justify-center px-4 py-7 sm:py-12">
       <div className="w-full max-w-lg space-y-6">
         {/* Header */}
         <div className="text-center space-y-2">
-          <div className="w-12 h-12 rounded-md bg-turmeric border-2 border-soil flex items-center justify-center mx-auto shadow-hard-sm">
-            <Sprout className="w-7 h-7 text-soil" strokeWidth={2.5} />
-          </div>
-          <h2 className="font-display text-3xl sm:text-4xl font-black text-soil">
+          <h1 className="font-display text-3xl sm:text-4xl font-black text-soil">
             Create an account
-          </h2>
-          <p className="text-xs text-soil-muted font-medium">
-            Choose how you want to use KisanSetu.
-          </p>
+          </h1>
         </div>
 
         {/* Role Selector Tabs */}
@@ -187,7 +177,7 @@ export default function RegisterPage() {
                 htmlFor="username"
                 className="block text-xs font-bold text-soil mb-1.5 font-mono"
               >
-                Unique Username <span className="text-chilli">*</span>
+                Username <span className="text-chilli">*</span>
               </label>
               <div className="relative">
                 <AtSign className="w-4 h-4 text-soil absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -219,7 +209,7 @@ export default function RegisterPage() {
                   htmlFor="name"
                   className="block text-xs font-bold text-soil mb-1.5 font-mono"
                 >
-                  Full Name / Entity
+                  Full name or business name
                 </label>
                 <div className="relative">
                   <User className="w-4 h-4 text-soil absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -296,7 +286,7 @@ export default function RegisterPage() {
                   className="text-[11px] font-bold text-soil hover:underline flex items-center gap-1"
                 >
                   <Navigation className="w-3 h-3 text-paddy" />
-                  <span>Auto-Detect GPS</span>
+                  <span>Use GPS</span>
                 </button>
               </div>
 

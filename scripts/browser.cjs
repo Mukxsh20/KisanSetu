@@ -77,8 +77,20 @@ async function check() {
     await page.goto(base + '/listings?search=Apple');
     await page.locator('.product').first().waitFor();
     await audit('marketplace');
-    const city = page.locator('.finderControls select').first(),
-      radius = page.locator('.finderControls select').last();
+    for (const width of [320, 390, 768, 1024, 1440, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      assert.equal(
+        await page.locator('.basket:visible, .bottom a[href="/basket"]:visible').count(),
+        1,
+      );
+      assert.equal(await page.locator('.place:visible').count(), 1);
+      assert.ok(await page.evaluate(() => document.body.scrollWidth <= innerWidth));
+    }
+    const radius = page.locator('.finderControls select');
+    const city = async (name) => {
+      await page.locator('.market .place').click();
+      await page.locator('dialog select').first().selectOption(name);
+    };
     const searchArea = async (action, km) => {
       const response = page.waitForResponse((r) => {
         const url = new URL(r.url());
@@ -91,8 +103,9 @@ async function check() {
       await action();
       assert.equal((await response).status(), 200);
     };
-    await searchArea(() => city.selectOption('Delhi'), '100');
+    await searchArea(() => city('Delhi'), '100');
     await searchArea(() => radius.selectOption('10'), '10');
+    await page.locator('.centresToggle').click();
     assert.equal(await page.locator('.centreGrid button').count(), 1);
     assert.match(await page.locator('.centreGrid').innerText(), /Delhi/);
     await page.route('https://router.project-osrm.org/**', (r) =>
@@ -105,18 +118,22 @@ async function check() {
       .waitFor();
     await audit('road comparison');
     await page.route('https://router.project-osrm.org/**', (r) => r.abort());
-    await searchArea(() => city.selectOption('Pune'), '100');
+    await searchArea(() => city('Pune'), '100');
     await click('Compare road times');
     await page.getByText(/Some routes could not be loaded/).waitFor();
     assert.equal(await page.getByText(/0 min drive/).count(), 0);
-    await searchArea(() => radius.selectOption('all'), null);
+    // Pan India was already loaded. A warm cache should not issue a second request.
+    await radius.selectOption('all');
+    await page.waitForURL(/radius=all/);
+    assert.equal(await radius.inputValue(), 'all');
     await page.locator('.product').first().waitFor();
-    await page.locator('.finderControls').getByText('Clear location').click();
+    await page.locator('.market .place').click();
+    await click('Clear location');
     await page.locator('.product').first().click();
     await page.locator('.recharts-area').first().waitFor();
     await audit('product detail');
     await click('Add to basket');
-    await click('Review basket');
+    await page.waitForURL('**/basket');
     await page.waitForSelector('.shopItem');
     await audit('basket');
     await click('Checkout');

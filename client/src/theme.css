@@ -528,7 +528,7 @@ section {
 footer {
   border-top: 1px solid var(--line);
   background: #eef3e5;
-  padding: 38px 0;
+  padding: 22px 0;
   font-size: 14px;
   font-weight: 600;
 }
@@ -840,7 +840,7 @@ input[type='checkbox'] {
     border-radius: 12px;
   }
   footer {
-    padding-bottom: 110px;
+    padding-bottom: calc(86px + env(safe-area-inset-bottom));
   }
   .products {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -984,12 +984,12 @@ input[type='checkbox'] {
     flex-basis: 100%;
   }
   .toolbar {
-    gap: 5px;
+    gap: 8px;
   }
   .toolbar .chip {
     font-size: 13px;
     padding: 0 10px;
-    max-width: 36%;
+    max-width: 100%;
   }
   .modes {
     margin-left: auto;
@@ -1349,4 +1349,196 @@ input[type='checkbox'] {
   gap: 3px;
   margin: 9px 0;
   white-space: normal;
+}
+.growerJoin {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  color: var(--green);
+  font-weight: 600;
+}
+.home .hero h1 {
+  text-wrap: balance;
+  letter-spacing: -0.035em;
+}
+.home .place,
+.market .place {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.place svg {
+  flex: none;
+}
+.mandiFinder {
+  padding: 0;
+  margin: 14px 0;
+  background: transparent;
+}
+.mandiFinder .finderControls {
+  align-items: center;
+  gap: 10px;
+}
+.mandiFinder .finderControls label {
+  display: flex;
+  align-items: center;
+  flex: 0 1 auto;
+  gap: 8px;
+  font-size: 14px;
+}
+.mandiFinder .finderControls select {
+  margin: 0;
+  width: auto;
+  min-height: 44px;
+}
+.mandiFinder .centreGrid {
+  max-height: min(50vh, 400px);
+  overscroll-behavior: contain;
+}
+.roadPanel {
+  padding: 12px;
+  background: #f2f6ee;
+}
+.roadPanel p:empty {
+  display: none;
+}
+.roadPanel small {
+  line-height: 1.5;
+}
+#rates table {
+  table-layout: fixed;
+  width: 100%;
+  overflow-wrap: anywhere;
+}
+#rates caption {
+  text-align: left;
+  margin: 16px 0 6px;
+}
+.sheet details summary {
+  cursor: pointer;
+  min-height: 44px;
+  padding: 10px 0;
+}
+.sheet .field {
+  max-width: 100%;
+  min-width: 0;
+}
+@media (max-width: 920px) {
+  body:has(.bottom) .top .basket {
+    display: none;
+  }
+  .bottom {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    padding-inline: 4px;
+  }
+  .bottom > * {
+    line-height: 1.25;
+  }
+  #main-content {
+    padding-bottom: 0;
+  }
+  .top > .shell {
+    height: 60px;
+  }
+  .top .language {
+    min-width: 44px;
+    justify-content: center;
+  }
+  .home .hero .intro {
+    padding-block: 18px 12px;
+  }
+  .home .hero h1 {
+    margin-top: 0;
+  }
+  .home .hero .finder {
+    margin-bottom: 2px;
+  }
+  .place {
+    font-size: 14px;
+  }
+  input:not([type='checkbox'], [type='radio']),
+  textarea,
+  select {
+    font-size: 16px;
+  }
+}
+@media (max-width: 760px) {
+  .market .toolbar {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    margin: 16px 0;
+  }
+  .market .toolbar .finder {
+    grid-column: 1/-1;
+    min-width: 0;
+  }
+  .market .toolbar select {
+    width: 100%;
+    text-overflow: ellipsis;
+  }
+  .modes .icon {
+    width: 44px;
+    height: 44px;
+  }
+  .market .toolbar .modes {
+    gap: 0;
+  }
+  .market .finderControls {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .market .finderControls label {
+    display: grid;
+    gap: 0;
+    font-size: 12px;
+  }
+  .market .finderControls:has(label) {
+    align-items: end;
+  }
+  .market .centresToggle {
+    white-space: normal;
+    padding-inline: 10px;
+  }
+  .market .finderControls select {
+    width: 100%;
+    padding-block: 6px;
+  }
+  .rateLocation .field {
+    font-size: 16px;
+  }
+  .marketReport th,
+  .marketReport td {
+    vertical-align: top;
+  }
+  .home section,
+  .detail section {
+    margin-block: 28px;
+  }
+  .sheet select.field,
+  .sheet input.field {
+    font-size: 16px;
+  }
+}
+@media (max-width: 480px) {
+  .market .toolbar {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .market .toolbar .finder {
+    grid-column: 1/-1;
+  }
+  .market .toolbar select {
+    grid-row: 2;
+    grid-column: 1/-1;
+  }
+  .market .toolbar button.chip {
+    justify-self: start;
+  }
+  .market .toolbar .modes {
+    grid-column: 2;
+  }
+  .bottom > * {
+    font-size: clamp(11px, 3.1vw, 12px);
+  }
 }

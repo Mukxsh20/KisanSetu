@@ -82,9 +82,23 @@ function trend(crop, district, state) {
   trendCache.set(key, { response, until: Date.now() + 60000 });
   return response;
 }
+// Only public district reports are shared across views. Never cache account or checkout data.
+const reports = new Map();
+async function report(path, signal, city) {
+  const key = path + '|' + (city || '');
+  const recent = reports.get(key);
+  if (recent?.until > Date.now()) return { data: recent.data };
+  const { data } = await api.get(path, { params: { city }, signal });
+  if (reports.size >= 16) reports.delete(reports.keys().next().value);
+  reports.set(key, { data, until: Date.now() + 60000 });
+  return { data };
+}
 export const trendsApi = {
-  centres: (signal) => api.get('/price-trends/centres', { signal }),
-  board: (ids, signal, city) => api.get('/price-trends/board', { params: { ids, city }, signal }),
+  centres: (signal) => report('/price-trends/centres', signal),
+  board: (ids, signal, city) =>
+    ids
+      ? api.get('/price-trends/board', { params: { ids }, signal })
+      : report('/price-trends/board', signal, city),
   getPriceTrends: trend,
   getDistrictTrends: (crop, district) => api.get('/price-trends', { params: { crop, district } }),
   getFilterMeta: () => api.get('/crops-districts/meta'),

@@ -1,12 +1,10 @@
 import React, { useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { useLanguage } from '../context/LanguageContext';
-import { Sprout, Lock, User, ArrowRight, Loader2, AlertCircle } from 'lucide-react';
+import { Lock, User, ArrowRight, Loader2, AlertCircle } from 'lucide-react';
 
 export default function LoginPage() {
   const { login } = useAuth();
-  const { t } = useLanguage();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -44,26 +42,20 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-[75vh] flex items-center justify-center px-4 py-12">
+    <div className="min-h-[75vh] flex items-center justify-center px-4 py-7 sm:py-12">
       <div className="w-full max-w-md space-y-6">
-        
         {/* Header */}
         <div className="text-center space-y-2">
-          <div className="w-12 h-12 rounded-md bg-turmeric border-2 border-soil flex items-center justify-center mx-auto shadow-hard-sm">
-            <Sprout className="w-7 h-7 text-soil" strokeWidth={2.5} />
-          </div>
-          <h2 className="font-display text-3xl sm:text-4xl font-black text-soil">
-            Welcome back
-          </h2>
-          <p className="text-xs text-soil-muted font-medium">
-            Manage your produce and track orders.
-          </p>
+          <h1 className="font-display text-3xl sm:text-4xl font-black text-soil">Sign in</h1>
         </div>
 
         {/* Login Form */}
         <div className="bg-chalk border-3 border-soil rounded-md p-6 sm:p-8 space-y-6 shadow-hard-lg">
           {error && (
-            <div role="alert" className="p-3 rounded bg-chilli-light border-2 border-chilli text-chilli text-xs flex items-center gap-2 font-bold">
+            <div
+              role="alert"
+              className="p-3 rounded bg-chilli-light border-2 border-chilli text-chilli text-xs flex items-center gap-2 font-bold"
+            >
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{error}</span>
             </div>
@@ -71,12 +63,17 @@ export default function LoginPage() {
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-              <label htmlFor="username" className="block text-xs font-bold text-soil mb-1.5 font-mono">
+              <label
+                htmlFor="username"
+                className="block text-xs font-bold text-soil mb-1.5 font-mono"
+              >
                 Username or Phone Number
               </label>
               <div className="relative">
                 <User className="w-4 h-4 text-soil absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input id="username" autoComplete="username"
+                <input
+                  id="username"
+                  autoComplete="username"
                   type="text"
                   required
                   placeholder="Username or phone"
@@ -88,12 +85,17 @@ export default function LoginPage() {
             </div>
 
             <div>
-              <label htmlFor="password" className="block text-xs font-bold text-soil mb-1.5 font-mono">
+              <label
+                htmlFor="password"
+                className="block text-xs font-bold text-soil mb-1.5 font-mono"
+              >
                 Password
               </label>
               <div className="relative">
                 <Lock className="w-4 h-4 text-soil absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input id="password" autoComplete="current-password"
+                <input
+                  id="password"
+                  autoComplete="current-password"
                   type="password"
                   required
                   placeholder="Enter your password"
@@ -116,7 +118,7 @@ export default function LoginPage() {
                 </>
               ) : (
                 <>
-                  <span>Sign In to Mandi</span>
+                  <span>Sign in</span>
                   <ArrowRight className="w-4 h-4 text-soil" />
                 </>
               )}
@@ -126,8 +128,12 @@ export default function LoginPage() {
           <div className="pt-4 border-t-2 border-soil/20 text-center">
             <p className="text-xs text-soil font-medium">
               New to the platform?{' '}
-              <Link to="/register" state={location.state} className="text-soil font-bold underline hover:text-turmeric-dark">
-                Create a Free Account
+              <Link
+                to="/register"
+                state={location.state}
+                className="text-soil font-bold underline hover:text-turmeric-dark"
+              >
+                Create an account
               </Link>
             </p>
           </div>

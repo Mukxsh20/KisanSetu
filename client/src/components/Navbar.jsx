@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
-import { Link, NavLink, useNavigate } from 'react-router-dom';
+import { Link, NavLink, useNavigate, useLocation } from 'react-router-dom';
 import { Sprout, ShoppingBasket, Globe2, UserRound, ChevronDown } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
-import { useMarket, Dialog, Place, useWords } from './Market';
+import { useMarket, Dialog } from './Market';
 
 export const dashboard = (user) =>
   user ? '/' + (user.role === 'consumer' ? 'buyer' : user.role) + '/dashboard' : '/login';
@@ -16,8 +16,8 @@ export const Logo = () => (
 export default function Navbar() {
   const { user, logout } = useAuth(),
     { lang, setLang, t } = useLanguage(),
-    { show, cart, drops } = useMarket(),
-    w = useWords();
+    { cart, drops } = useMarket(),
+    { pathname, hash } = useLocation();
   const navigate = useNavigate(),
     [menu, set] = useState(false);
   return (
@@ -29,13 +29,12 @@ export default function Navbar() {
         <div className="shell row between">
           <Logo />
           <nav className="row desktop">
-            <NavLink to="/">{t.home}</NavLink>
             <NavLink to="/listings">{t.marketplace}</NavLink>
-            <Link to="/#rates">{t.rates}</Link>
-            <Link to="/#growers">{w('Growers', 'किसान', 'ਕਿਸਾਨ')}</Link>
+            <Link className={hash === '#rates' ? 'active' : ''} to="/#rates">
+              {t.rates}
+            </Link>
           </nav>
           <div className="row tools">
-            <Place />
             <label className="row language">
               <Globe2 size={17} />
               <span>{lang === 'en' ? 'EN' : lang === 'hi' ? 'हिं' : 'ਪੰ'}</span>
@@ -46,14 +45,16 @@ export default function Navbar() {
                 <option value="pa">ਪੰਜਾਬੀ</option>
               </select>
             </label>
-            <button
-              className="icon basket"
-              onClick={() => show('cart')}
-              aria-label={'Basket, ' + cart.length + ' items'}
-            >
-              <ShoppingBasket />
-              {cart.length > 0 && <em>{cart.length}</em>}
-            </button>
+            {!['/basket', '/checkout'].includes(pathname) && (
+              <Link
+                className="icon basket"
+                to="/basket"
+                aria-label={'Basket, ' + cart.length + ' items'}
+              >
+                <ShoppingBasket />
+                {cart.length > 0 && <em>{cart.length}</em>}
+              </Link>
+            )}
             {user ? (
               <button
                 className="action"
@@ -64,7 +65,7 @@ export default function Navbar() {
                 <UserRound />
                 <span>{t.dashboard}</span>
               </button>
-            ) : (
+            ) : ['/login', '/register'].includes(pathname) ? null : (
               <Link className="action" to="/login">
                 <UserRound />
                 {t.signIn}
@@ -90,9 +91,6 @@ export default function Navbar() {
           </Link>
           {['buyer', 'consumer'].includes(user.role) && (
             <>
-              <Link className="chip" to="/basket" onClick={() => set(false)}>
-                Your basket
-              </Link>
               <Link className="chip" to="/wishlist" onClick={() => set(false)}>
                 Wishlist
               </Link>

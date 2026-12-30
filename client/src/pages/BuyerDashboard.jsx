@@ -2,7 +2,7 @@ import OnlinePayment from '../components/OnlinePayment';
 import Dispute from '../components/Dispute';
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { RefreshCw, MapPin, Heart, ShoppingBasket, Download } from 'lucide-react';
+import { RefreshCw, MapPin, Heart, Download } from 'lucide-react';
 import { ordersApi } from '../api/client';
 import { useMarket, Dialog } from '../components/Market';
 import { AddressText } from '../components/AddressBook';
@@ -327,10 +327,6 @@ export default function BuyerDashboard() {
         </button>
       </div>
       <div className="row wrap heading">
-        <Link className="chip" to="/basket">
-          <ShoppingBasket size={16} />
-          Basket
-        </Link>
         <Link className="chip" to="/wishlist">
           <Heart size={16} />
           Wishlist

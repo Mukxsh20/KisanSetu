@@ -1,34 +1,38 @@
 import React from 'react';
-import { NavLink, useLocation } from 'react-router-dom';
-import { Home, Store, MapPin, UserRound } from 'lucide-react';
-import { dashboard } from './Navbar';
-import { useMarket } from './Market';
+import { Link, useLocation } from 'react-router-dom';
+import { Home, Store, BarChart3, ShoppingBasket } from 'lucide-react';
+import { useMarket, useWords } from './Market';
 import { useLanguage } from '../context/LanguageContext';
-import { useAuth } from '../context/AuthContext';
+
 export default function MobileBottomBar() {
-  const { user } = useAuth(),
-    { t } = useLanguage(),
-    { show, place } = useMarket(),
-    { pathname } = useLocation();
+  const { t } = useLanguage(),
+    w = useWords();
+  const { cart } = useMarket();
+  const { pathname, hash } = useLocation();
   if (pathname.startsWith('/listings/') || ['/checkout', '/basket'].includes(pathname)) return null;
+  const current = pathname === '/' && hash === '#rates' ? '/#rates' : pathname;
   return (
     <nav aria-label="Mobile" className="bottom">
-      <NavLink to="/">
-        <Home />
-        {t.home}
-      </NavLink>
-      <NavLink to="/listings">
-        <Store />
-        {t.marketplace}
-      </NavLink>
-      <button onClick={() => show('location')}>
-        <MapPin />
-        {place}
-      </button>
-      <NavLink to={dashboard(user)}>
-        <UserRound />
-        {user ? t.dashboard : t.signIn}
-      </NavLink>
+      {[
+        ['/', Home, t.home],
+        ['/listings', Store, t.marketplace],
+        ['/#rates', BarChart3, t.rates],
+      ].map(([url, Icon, title]) => (
+        <Link
+          key={url}
+          className={current === url ? 'active' : ''}
+          aria-current={current === url ? 'page' : undefined}
+          to={url}
+        >
+          <Icon />
+          {title}
+        </Link>
+      ))}
+      <Link to="/basket">
+        <ShoppingBasket />
+        {w('Basket', 'टोकरी', 'ਟੋਕਰੀ')}
+        {cart.length ? ' (' + cart.length + ')' : ''}
+      </Link>
     </nav>
   );
 }

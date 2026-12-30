@@ -1,12 +1,11 @@
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { Search, X, MapPin, LocateFixed, ArrowRight, ShoppingBasket, Trash2 } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { Search, X, MapPin, LocateFixed, ArrowRight } from 'lucide-react';
 import { listingsApi, trendsApi } from '../api/client';
 import { useLanguage } from '../context/LanguageContext';
 import { useShopping } from '../context/useShopping';
 import cities from '../cities.json';
-import { CityPicker, nearby } from './MandiFinder';
-import { useAuth } from '../context/AuthContext';
+import { CityPicker, nearby } from './CityPicker';
 
 export const categories = [
   'Vegetables',
@@ -68,21 +67,21 @@ export function Dialog({ title, close, children, drawer = false }) {
   );
 }
 export function MarketProvider({ children }) {
-  const { user } = useAuth(),
-    w = useWords();
+  const w = useWords();
   const [district, setDistrict] = useState(() => read('ksDistrict', ''));
-  const [city, setCity] = useState(
-    () => cities.find((c) => c.name === read('ksCity', ''))?.name || '',
-  );
+  const [city, setCity] = useState(() => {
+    const saved = read('ksCity', '');
+    return cities.find((c) => c.name === saved)?.name || '';
+  });
   const [coords, setCoords] = useState(() => cities.find((c) => c.name === city)?.point || null);
   function pickCity(name) {
     choose('', cities.find((c) => c.name === name)?.point || null, name);
   }
   const [panel, show] = useState('');
   const [problem, setProblem] = useState('');
-  const [areas, setAreas] = useState([]);
+  const [areas, setAreas] = useState(null);
   const shopping = useShopping(show);
-  const { cart, remove } = shopping;
+
   function choose(area, point = null, name = '') {
     localStorage.setItem('ksCity', JSON.stringify(name));
     setCity(name);
@@ -93,11 +92,12 @@ export function MarketProvider({ children }) {
     setProblem('');
   }
   useEffect(() => {
+    if (panel !== 'location' || areas) return;
     trendsApi
       .getFilterMeta()
       .then((r) => setAreas(r.data.districts || []))
       .catch(() => {});
-  }, []);
+  }, [panel, areas]);
   const place =
     city ||
     (coords
@@ -111,11 +111,11 @@ export function MarketProvider({ children }) {
         place,
         city,
         pickCity,
-        nearest: coords ? nearby(coords)[0].name : undefined,
+        nearest: city || (coords ? nearby(coords)[0].name : undefined),
         choose,
         coords,
         district,
-        areas,
+
         local: coords
           ? { near: coords.join(','), maxDistanceKm: 100, sort: 'distance' }
           : district
@@ -135,7 +135,7 @@ export function MarketProvider({ children }) {
       {panel === 'location' && (
         <Dialog title={w('Choose location', 'स्थान चुनें', 'ਸਥਾਨ ਚੁਣੋ')} close={() => show('')}>
           <CityPicker city={city} pick={pickCity} />
-          <p>Browse by city, district or GPS. GPS is used for this visit only.</p>
+          <small>GPS is used for this visit only.</small>
           <button
             className="action"
             onClick={() => {
@@ -151,90 +151,38 @@ export function MarketProvider({ children }) {
             Use my location
           </button>
           {problem && <p role="alert">{problem}</p>}
-          <form
-            className="row"
-            onSubmit={(e) => {
-              e.preventDefault();
-              choose(e.target.area.value.trim());
-            }}
-          >
-            <input
-              className="field"
-              name="area"
-              required
-              aria-label="District"
-              list="areas"
-              placeholder="Type a district"
-            />
-            <datalist id="areas">
-              {areas.map((a) => (
-                <option key={a}>{a}</option>
-              ))}
-            </datalist>
-            <button className="icon" aria-label="Use district">
-              <ArrowRight />
-            </button>
-          </form>
-          <div className="row wrap">
-            {[
-              '',
-              ...new Set(
-                [
-                  user?.location?.district,
-                  'Pune',
-                  'Nashik',
-                  'Shimla',
-                  'Karnal',
-                  'Varanasi',
-                  ...areas,
-                ].filter(Boolean),
-              ),
-            ].map((a) => (
-              <button key={a} className="chip" onClick={() => choose(a)}>
-                {a || 'All India'}
+          <details>
+            <summary>Other district</summary>
+            <form
+              className="row"
+              onSubmit={(e) => {
+                e.preventDefault();
+                choose(e.target.area.value.trim());
+              }}
+            >
+              <input
+                className="field"
+                name="area"
+                required
+                aria-label="District"
+                list="areas"
+                placeholder="Type a district"
+              />
+              <datalist id="areas">
+                {areas?.map((a) => (
+                  <option key={a}>{a}</option>
+                ))}
+              </datalist>
+              <button className="icon" aria-label="Use district">
+                <ArrowRight />
               </button>
-            ))}
-          </div>
-        </Dialog>
-      )}
-      {panel === 'cart' && (
-        <Dialog drawer title={w('Your basket', 'आपकी टोकरी', 'ਤੁਹਾਡੀ ਟੋਕਰੀ')} close={() => show('')}>
-          {!cart.length ? (
-            <p>Your basket is empty.</p>
-          ) : (
-            <>
-              <p>Review quantities, delivery charges and stock before placing your orders.</p>
-              {cart.map((x) => (
-                <div key={x.id} className="row between line">
-                  <Link to={'/listings/' + x.id + '?qty=' + x.qty} onClick={() => show('')}>
-                    <b>
-                      {x.crop} · {x.qty} kg
-                    </b>
-                    <br />₹{(x.price * x.qty).toFixed(2)} · View produce →
-                  </Link>
-                  <button
-                    className="icon"
-                    aria-label={'Remove ' + x.crop}
-                    onClick={() => remove(x.id)}
-                  >
-                    <Trash2 />
-                  </button>
-                </div>
-              ))}
-              <strong>
-                Produce subtotal ₹{cart.reduce((sum, x) => sum + x.qty * x.price, 0).toFixed(2)}
-              </strong>
-            </>
+            </form>
+          </details>
+          {(district || coords) && (
+            <button className="chip" onClick={() => choose('')}>
+              Clear location
+            </button>
           )}
-          <Link className="action" to="/basket" onClick={() => show('')}>
-            Review basket <ArrowRight />
-          </Link>
-          <Link className="chip" to="/wishlist" onClick={() => show('')}>
-            Wishlist ({shopping.saved.length})
-          </Link>
-          <Link className="chip" to="/listings" onClick={() => show('')}>
-            Browse produce <ShoppingBasket />
-          </Link>
         </Dialog>
       )}
     </Context.Provider>
@@ -249,21 +197,22 @@ export function SearchBox({ initial = '', submit }) {
   const recent = read('ksSearch', []);
   useEffect(() => setQuery(initial), [initial]);
   useEffect(() => {
-    let active = true;
+    if (!open || query.trim().length < 2 || query === initial) return;
+    const ctl = new AbortController();
     const timer = setTimeout(() => {
       if (query.trim())
         listingsApi
-          .getListings({ search: query.trim(), limit: 6 })
+          .getListings({ search: query.trim(), limit: 6 }, ctl.signal)
           .then((r) => {
-            if (active) setMatches([...new Set(r.data.listings.map((l) => l.crop))]);
+            if (!ctl.signal.aborted) setMatches([...new Set(r.data.listings.map((l) => l.crop))]);
           })
           .catch(() => {});
     }, 250);
     return () => {
-      active = false;
+      ctl.abort();
       clearTimeout(timer);
     };
-  }, [query]);
+  }, [query, open, initial]);
   function go(value) {
     const term = value.trim();
     if (term)
@@ -345,11 +294,11 @@ export function useListings(params) {
   useEffect(() => {
     const controller = new AbortController();
     const cached = pages.get(key);
-    set(
-      cached && cached.until > Date.now() && !attempt
-        ? cached.data
-        : { listings: [], loading: true },
-    );
+    if (cached && cached.until > Date.now() && !attempt) {
+      set(cached.data);
+      return;
+    }
+    set({ listings: [], loading: true });
     listingsApi
       .getListings(JSON.parse(key), controller.signal)
       .then((r) => {
