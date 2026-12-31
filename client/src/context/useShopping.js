@@ -1,12 +1,13 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from './AuthContext';
-import { shoppingApi } from '../api/client';
+import { shoppingApi, sandbox } from '../api/client';
 
+const store = sandbox ? sessionStorage : localStorage;
 const empty = { cart: [], saved: [], addresses: [], revision: 0 };
 function local(key) {
   try {
-    return JSON.parse(localStorage.getItem(key)) || {};
+    return JSON.parse(store.getItem(key)) || {};
   } catch {
     return {};
   }
@@ -117,8 +118,8 @@ export function useShopping(show) {
       if (cart.length <= 50 && saved.length <= 50) {
         delete legacy.guest;
         delete legacy[key];
-        localStorage.setItem('ksBaskets', JSON.stringify(legacy));
-        localStorage.removeItem('ksGuest');
+        store.setItem('ksBaskets', JSON.stringify(legacy));
+        store.removeItem('ksGuest');
       }
       set({ ...account, key });
     }
@@ -150,10 +151,10 @@ export function useShopping(show) {
       let next;
       if (key === 'guest') {
         next = { ...data, ...fields };
-        localStorage.setItem('ksGuest', JSON.stringify({ cart: next.cart, saved: next.saved }));
+        store.setItem('ksGuest', JSON.stringify({ cart: next.cart, saved: next.saved }));
         const old = local('ksBaskets');
         delete old.guest;
-        localStorage.setItem('ksBaskets', JSON.stringify(old));
+        store.setItem('ksBaskets', JSON.stringify(old));
       } else next = (await shoppingApi.save({ revision, ...fields })).data;
       if (id !== current.current) return false;
       set({ ...next, key });

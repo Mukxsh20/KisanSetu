@@ -1,3 +1,4 @@
+import { sandbox } from './api/client';
 import { MarketProvider } from './components/Market';
 import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
@@ -24,7 +25,15 @@ export default function App() {
   return (
     <AuthProvider>
       <LanguageProvider>
-        <BrowserRouter>
+        <BrowserRouter basename={sandbox ? '/payment-test' : '/'}>
+          {sandbox && (
+            <div
+              style={{ background: '#ffefbb', color: '#382408', padding: 10, textAlign: 'center' }}
+            >
+              Payment sandbox · Test accounts and test cards only · No real delivery ·{' '}
+              <a href="/">Exit</a>
+            </div>
+          )}
           <MarketProvider>
             <ScrollToTop />
             <div className="flex flex-col min-h-screen bg-paper text-soil">

@@ -12,7 +12,7 @@ const Session = mongoose.model('Session', new mongoose.Schema({
 }));
 
 const production = env.NODE_ENV === 'production' || !!process.env.VERCEL;
-const name = production ? '__Host-kisan' : 'kisan';
+const name = process.env.KISAN_TEST_RUNTIME === 'payment-test' ? '__Host-kisan-payment-test' : production ? '__Host-kisan' : 'kisan';
 const options = { httpOnly: true, sameSite: 'lax', secure: production, path: '/' };
 const digest = value => createHash('sha256').update(value).digest('hex');
 const sessionId = req => digest(parse(req.headers.cookie || '')[name] || '');

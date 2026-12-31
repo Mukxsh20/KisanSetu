@@ -82,6 +82,14 @@ async function verify() {
       ADMIN_IDS: '000000000000000000000001',
     });
     await run('npm', ['test'], env);
+    await run(process.execPath, ['scripts/payment-sandbox-smoke.cjs'], {
+      ...env,
+      NODE_ENV: 'production',
+      APP_ENV: 'production',
+      VERCEL: '1',
+      VERCEL_ENV: 'production',
+      CLIENT_URL: 'https://example.invalid',
+    });
     await run(process.execPath, ['scripts/production-smoke.cjs'], {
       ...env,
       NODE_ENV: 'production',

@@ -72,3 +72,20 @@ The public marketplace requests an OSRM driving table from the buyer's browser o
 The default public OSRM endpoint is best effort. For sustained traffic set VITE_OSRM_URL at build time to an HTTPS OSRM server with India coverage, CORS, and table distance and duration support. Keep attribution visible. See [OSRM table service](https://project-osrm.org/docs/v5.24.0/api/#table-service).
 
 Approximate market reference points come from [Gultekdi Market Yard](https://sarhadcollege.education/uploads/3.4.1.pdf#page=42), [Azadpur Mandi](https://www.yellowpages.net/phone-91-1127691748-wholesale-market-New-Delhi-INEN244621.html) and [Vashi APMC](https://www.latlong.net/poi/apmc-fruit-vegetable-market-523052). These represent market areas, not confirmed loading gates.
+
+### Isolated payment testing on Vercel
+
+The optional `/payment-test/` area uses a separate Vercel function, database
+(`kisan_setu_payment_test` on the configured cluster), session cookie and guest cart.
+Only use synthetic data. Create test fixtures directly in that database. Registration
+is disabled. Keep the test administrator ID on the existing administrator allowlist.
+The switch `PAYMENT_SANDBOX=enabled` enables that function only. Remove the switch
+and redeploy to disable it. Do not point the main application at the sandbox database.
+
+Use `RAZORPAY_TEST_KEY_ID` (prefix `rzp_test_`), `RAZORPAY_TEST_KEY_SECRET` and
+`RAZORPAY_TEST_WEBHOOK_SECRET` as server secrets for this function. Register
+`/payment-test/api/payments/webhook` on the same HTTPS origin in Razorpay Test Mode.
+The sandbox forces test mode. Do not change the main application's APP_ENV or
+RAZORPAY_MODE. Verify both config endpoints before testing, and keep production
+checkout disabled until explicitly approved. An in-app dispute does not create a
+bank chargeback, and a manual settlement does not verify gateway capture or refund.

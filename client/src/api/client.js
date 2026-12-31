@@ -1,7 +1,13 @@
 import axios from 'axios';
 
+export const sandbox =
+  location.pathname === '/payment-test' || location.pathname.startsWith('/payment-test/');
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL ? `${import.meta.env.VITE_API_URL}/api` : '/api',
+  baseURL: sandbox
+    ? '/payment-test/api'
+    : import.meta.env.VITE_API_URL
+      ? `${import.meta.env.VITE_API_URL}/api`
+      : '/api',
   withCredentials: true,
   headers: {
     'X-Kisan-Request': '1',
